@@ -1,11 +1,21 @@
+import type { Settings } from "./types";
+
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 20;
+export const MAX_NAME_LENGTH = 20;
 
 export const ROLE_LIMITS = {
   mafia: { min: 1, max: MAX_PLAYERS },
   doctor: { min: 0, max: 2 },
   detective: { min: 0, max: 2 },
 } as const;
+
+export const DEFAULT_SETTINGS: Settings = {
+  customRoleCounts: null,
+  doctorCanSelfProtect: true,
+  doctorCanRepeatProtect: false,
+  revealRoleOnElimination: true,
+};
 
 /** Mafia-to-player ratios used for the advisory balance hint. */
 export const BALANCE_THRESHOLDS = {
