@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, MAX_NAME_LENGTH } from "./constants";
 import { createGame, normalizeName } from "./lobby";
 import { applyAction } from "./reducer";
-import { act, ctx, errorCode, lobbyWith, unwrap } from "./test-utils";
+import { act, ctx, errorCode, lobbyWith, T0, unwrap } from "./test-utils";
 import type { GameState, SettingsPatch } from "./types";
 
 /** Lobby rules don't care how the game started, only that it has. */
@@ -153,5 +153,86 @@ describe("settings", () => {
     const custom = act(lobbyWith(6), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 0, detective: 0 } }));
     const state = act(custom, updateSettings("p1", { roleCounts: null }));
     expect(state.settings.customRoleCounts).toBeNull();
+  });
+});
+
+describe("start", () => {
+  const start = { type: "start", playerId: "p1" } as const;
+
+  it("only the host can start", () => {
+    expect(errorCode(applyAction(lobbyWith(5), { type: "start", playerId: "p2" }, ctx()))).toBe("NOT_HOST");
+  });
+
+  it("rejects starting twice", () => {
+    const state = act(lobbyWith(5), start);
+    expect(errorCode(applyAction(state, start, ctx()))).toBe("GAME_STARTED");
+  });
+
+  it("rejects starting with fewer than 4 players, explaining why", () => {
+    expect(applyAction(lobbyWith(3), start, ctx())).toEqual({
+      ok: false,
+      error: {
+        code: "INVALID_SETUP",
+        message: "Need at least 4 players (currently 3).",
+      },
+    });
+  });
+
+  it("starts a 4-player game with the recommended 1 mafia, 1 doctor, 1 detective", () => {
+    const state = act(lobbyWith(4), start);
+    expect(state.phase).toBe("reveal");
+    expect(state.players.map((p) => p.role).sort()).toEqual(["detective", "doctor", "mafia", "villager"]);
+  });
+
+  it("rejects an invalid custom setup on the server even if the UI was bypassed", () => {
+    const state = act(lobbyWith(5), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 2, detective: 2 } }));
+    expect(errorCode(applyAction(state, start, ctx()))).toBe("INVALID_SETUP");
+  });
+
+  it("deals the configured counts and enters the reveal phase", () => {
+    const custom = act(lobbyWith(9), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 2, detective: 2 } }));
+    const state = act(custom, start);
+
+    const roles = state.players.map((p) => p.role);
+    expect(roles.filter((r) => r === "mafia")).toHaveLength(2);
+    expect(roles.filter((r) => r === "doctor")).toHaveLength(2);
+    expect(roles.filter((r) => r === "detective")).toHaveLength(2);
+    expect(roles.filter((r) => r === "villager")).toHaveLength(3);
+    expect(state.phase).toBe("reveal");
+    expect(state.revealReady).toEqual([]);
+  });
+
+  it("uses the injected random source, so different seeds deal different roles", () => {
+    const lobby = lobbyWith(8);
+    const a = unwrap(applyAction(lobby, start, ctx(T0, () => 0)));
+    const b = unwrap(applyAction(lobby, start, ctx(T0, () => 0.99)));
+    expect(a.players.map((p) => p.role)).not.toEqual(b.players.map((p) => p.role));
+  });
+});
+
+describe("reveal", () => {
+  const revealing = () => act(lobbyWith(5), { type: "start", playerId: "p1" });
+
+  it("moves to night 1 once everyone is ready", () => {
+    let state = revealing();
+    for (const id of ["p1", "p2", "p3", "p4"]) state = act(state, { type: "ready", playerId: id });
+    expect(state.phase).toBe("reveal");
+
+    state = act(state, { type: "ready", playerId: "p5" });
+    expect(state.phase).toBe("night");
+    expect(state.round).toBe(1);
+  });
+
+  it("counts a player who taps ready twice only once", () => {
+    const once = act(revealing(), { type: "ready", playerId: "p2" });
+    expect(act(once, { type: "ready", playerId: "p2" }).revealReady).toEqual(["p2"]);
+  });
+
+  it("rejects a player who is not in the room", () => {
+    expect(errorCode(applyAction(revealing(), { type: "ready", playerId: "p9" }, ctx()))).toBe("NOT_IN_ROOM");
+  });
+
+  it("is rejected outside the reveal phase", () => {
+    expect(errorCode(applyAction(lobbyWith(5), { type: "ready", playerId: "p1" }, ctx()))).toBe("WRONG_PHASE");
   });
 });

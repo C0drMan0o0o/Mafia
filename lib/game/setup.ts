@@ -8,7 +8,7 @@ import {
   PLAYERS_PER_MAFIA,
   ROLE_LIMITS,
 } from "./constants";
-import type { BalanceHint, RoleCounts } from "./types";
+import type { BalanceHint, GameState, RoleCounts } from "./types";
 
 /** Sensible defaults: ~1 mafia per 4 players, one doctor, one detective. */
 export function recommendedRoleCounts(playerCount: number): RoleCounts {
@@ -21,6 +21,11 @@ export function recommendedRoleCounts(playerCount: number): RoleCounts {
 
 export function villagerCount(playerCount: number, counts: RoleCounts): number {
   return playerCount - counts.mafia - counts.doctor - counts.detective;
+}
+
+/** The counts that would be used if the game started right now. */
+export function effectiveRoleCounts(state: GameState): RoleCounts {
+  return state.settings.customRoleCounts?.counts ?? recommendedRoleCounts(state.players.length);
 }
 
 /** Absolute range checks that do not depend on the player count. */

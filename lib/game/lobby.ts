@@ -1,6 +1,8 @@
 import { DEFAULT_SETTINGS, MAX_NAME_LENGTH, MAX_PLAYERS } from "./constants";
 import { fail, findPlayer, ok } from "./helpers";
-import { roleCountRangeErrors } from "./setup";
+import { enterNight, enterReveal } from "./phases";
+import { assignRoles } from "./roles";
+import { effectiveRoleCounts, roleCountRangeErrors, validateSetup } from "./setup";
 import type { GameResult, GameState, PlayerId, Settings, SettingsPatch } from "./types";
 
 export function createGame(code: string, hostId: PlayerId, hostName: string): GameResult {
@@ -71,6 +73,46 @@ export function updateSettings(state: GameState, playerId: PlayerId, patch: Sett
           : { counts: patch.roleCounts, playerCountWhenSet: state.players.length },
   };
   return ok({ ...state, settings });
+}
+
+/** Re-validates on the server, deals roles and opens the role-reveal phase. */
+export function startGame(state: GameState, playerId: PlayerId, random: () => number): GameResult {
+  if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start the game.");
+  if (state.phase !== "lobby") return fail("GAME_STARTED", "The game has already started.");
+  const counts = effectiveRoleCounts(state);
+  const errors = validateSetup(state.players.length, counts);
+  if (errors.length > 0) return fail("INVALID_SETUP", errors.join(" "));
+
+  const dealt: GameState = {
+    ...resetGameFields(state),
+    players: assignRoles(state.players, counts, random),
+  };
+  return ok(enterReveal(dealt));
+}
+
+/** "I've seen my role." Night 1 starts once everyone is ready. */
+export function markReady(state: GameState, playerId: PlayerId): GameResult {
+  if (state.phase !== "reveal") return fail("WRONG_PHASE", "Roles are not being revealed.");
+  if (!findPlayer(state, playerId)) return fail("NOT_IN_ROOM", "You are not in this room.");
+  if (state.revealReady.includes(playerId)) return ok(state);
+  const next = { ...state, revealReady: [...state.revealReady, playerId] };
+  const everyoneReady = next.players.every((p) => next.revealReady.includes(p.id));
+  return ok(everyoneReady ? enterNight(next) : next);
+}
+
+/** Clears everything from a previous game; players and settings stay. */
+function resetGameFields(state: GameState): GameState {
+  return {
+    ...state,
+    round: 0,
+    night: { mafiaVotes: {}, protections: {}, investigated: [] },
+    votes: {},
+    revealReady: [],
+    lastProtections: {},
+    investigations: [],
+    events: [],
+    winner: null,
+  };
 }
 
 /** Trims and collapses whitespace; null if the result isn't 1–20 characters. */
