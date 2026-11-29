@@ -1,4 +1,4 @@
-import { fail } from "./helpers";
+import { castVote, endDiscussion } from "./day";
 import { joinGame, leaveGame, markReady, startGame, updateSettings } from "./lobby";
 import { submitNightAction } from "./night";
 import type { GameAction, GameContext, GameResult, GameState } from "./types";
@@ -21,8 +21,9 @@ export function applyAction(state: GameState, action: GameAction, ctx: GameConte
       return markReady(state, action.playerId);
     case "nightAction":
       return submitNightAction(state, action.playerId, action.targetId);
-    // Each phase's actions arrive with the commit that builds that phase.
-    default:
-      return fail("NOT_ALLOWED", `"${action.type}" isn't supported yet.`);
+    case "endDiscussion":
+      return endDiscussion(state, action.playerId);
+    case "vote":
+      return castVote(state, action.playerId, action.choice);
   }
 }

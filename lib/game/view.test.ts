@@ -212,3 +212,28 @@ describe("night view", () => {
     expect(toPlayerView(lobbyWith(5), "p1").night).toBeNull();
   });
 });
+
+describe("vote view", () => {
+  const voting = (): GameState => ({ ...game(), phase: "vote" });
+
+  it("shows everyone the votes so far, your own vote and who you can vote for", () => {
+    const state = act(voting(), { type: "vote", playerId: "p5", choice: "p1" });
+    expect(toPlayerView(state, "p6").vote).toEqual({
+      votes: { p5: "p1" },
+      myVote: null,
+      validTargetIds: ["p1", "p2", "p3", "p4", "p5", "p7", "p8"],
+    });
+    expect(toPlayerView(state, "p5").vote?.myVote).toBe("p1");
+  });
+
+  it("gives dead players nobody to vote for", () => {
+    const state = withEliminations(voting(), [
+      { kind: "nightResult", round: 1, killedId: "p8", savedId: null, revealedRole: null },
+    ]);
+    expect(toPlayerView(state, "p8").vote?.validTargetIds).toEqual([]);
+  });
+
+  it("is only sent during the vote", () => {
+    expect(toPlayerView(game(), "p1").vote).toBeNull();
+  });
+});

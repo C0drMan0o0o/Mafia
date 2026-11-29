@@ -1,3 +1,4 @@
+import { validVoteTargets } from "./day";
 import { findPlayer } from "./helpers";
 import { nightRoleOf, validNightTargets } from "./night";
 import {
@@ -15,6 +16,7 @@ import type {
   PlayerView,
   PublicPlayer,
   Role,
+  VoteView,
 } from "./types";
 
 /**
@@ -43,8 +45,7 @@ export function toPlayerView(state: GameState, viewerId: PlayerId): PlayerView {
     lobby: state.phase === "lobby" ? lobbyView(state) : null,
     readyIds: state.phase === "reveal" ? state.revealReady : [],
     night: state.phase === "night" ? nightView(state, viewer) : null,
-    // The vote view arrives with voting.
-    vote: null,
+    vote: state.phase === "vote" ? voteView(state, viewer.id) : null,
     investigations: state.investigations
       .filter((i) => i.detectiveId === viewer.id)
       .map(({ targetId, round, isMafia }) => ({ targetId, round, isMafia })),
@@ -121,4 +122,12 @@ function currentNightTarget(state: GameState, playerId: PlayerId): PlayerId | nu
     (i) => i.detectiveId === playerId && i.round === state.round,
   );
   return mafiaVotes[playerId] ?? protections[playerId] ?? investigation?.targetId ?? null;
+}
+
+function voteView(state: GameState, viewerId: PlayerId): VoteView {
+  return {
+    votes: state.votes,
+    myVote: state.votes[viewerId] ?? null,
+    validTargetIds: validVoteTargets(state, viewerId),
+  };
 }

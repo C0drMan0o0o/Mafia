@@ -19,3 +19,7 @@ export function enterNight(state: GameState): GameState {
 export function enterDay(state: GameState): GameState {
   return { ...state, phase: "day", night: EMPTY_NIGHT };
 }
+
+export function enterVote(state: GameState): GameState {
+  return { ...state, phase: "vote", votes: {} };
+}
