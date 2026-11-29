@@ -1,5 +1,14 @@
-import { fail, findPlayer, livingPlayers, livingWithRole, ok } from "./helpers";
-import type { GameResult, GameState, NightRole, PlayerId } from "./types";
+import {
+  announcedRole,
+  eliminate,
+  fail,
+  findPlayer,
+  livingPlayers,
+  livingWithRole,
+  ok,
+} from "./helpers";
+import { enterDay } from "./phases";
+import type { GameResult, GameState, NightRole, PlayerId, Protection } from "./types";
 
 /** The role a player acts as tonight, or null if they sleep. */
 export function nightRoleOf(state: GameState, playerId: PlayerId): NightRole | null {
@@ -43,7 +52,8 @@ export function submitNightAction(state: GameState, playerId: PlayerId, targetId
   if (!validNightTargets(state, playerId).includes(targetId)) {
     return fail("INVALID_TARGET", "You can't choose that player tonight.");
   }
-  return ok(recordNightAction(state, role, playerId, targetId));
+  const next = recordNightAction(state, role, playerId, targetId);
+  return ok(isNightComplete(next) ? resolveNight(next) : next);
 }
 
 function recordNightAction(
@@ -91,4 +101,41 @@ export function mafiaTarget(state: GameState): PlayerId | null {
     if (votes * 2 > livingMafia) return target;
   }
   return null;
+}
+
+/**
+ * Applies the mafia kill unless any doctor protected the target. The public
+ * event says who died or who was saved, but never which doctor saved them.
+ */
+export function resolveNight(state: GameState): GameState {
+  const target = mafiaTarget(state);
+  const isProtected = target !== null && Object.values(state.night.protections).includes(target);
+  const killedId = target !== null && !isProtected ? target : null;
+  const savedId = isProtected ? target : null;
+
+  const withProtections: GameState = {
+    ...state,
+    lastProtections: { ...state.lastProtections, ...protectionsThisRound(state) },
+    events: [
+      ...state.events,
+      {
+        kind: "nightResult",
+        round: state.round,
+        killedId,
+        savedId,
+        revealedRole: killedId ? announcedRole(state, killedId) : null,
+      },
+    ],
+  };
+  const afterKill = killedId ? eliminate(withProtections, killedId) : withProtections;
+  return enterDay(afterKill);
+}
+
+function protectionsThisRound(state: GameState): Record<PlayerId, Protection> {
+  return Object.fromEntries(
+    Object.entries(state.night.protections).map(([doctorId, targetId]) => [
+      doctorId,
+      { targetId, round: state.round },
+    ]),
+  );
 }

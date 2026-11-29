@@ -19,3 +19,16 @@ export function livingPlayers(state: GameState): Player[] {
 export function livingWithRole(state: GameState, role: Role): Player[] {
   return state.players.filter((p) => p.alive && p.role === role);
 }
+
+export function eliminate(state: GameState, playerId: PlayerId): GameState {
+  return {
+    ...state,
+    players: state.players.map((p) => (p.id === playerId ? { ...p, alive: false } : p)),
+  };
+}
+
+/** Role shown in the public announcement, honouring the host's reveal setting. */
+export function announcedRole(state: GameState, playerId: PlayerId): Role | null {
+  if (!state.settings.revealRoleOnElimination) return null;
+  return findPlayer(state, playerId)?.role ?? null;
+}
