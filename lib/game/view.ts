@@ -1,4 +1,5 @@
 import { findPlayer } from "./helpers";
+import { nightRoleOf, validNightTargets } from "./night";
 import {
   balanceHint,
   effectiveRoleCounts,
@@ -8,6 +9,7 @@ import {
 import type {
   GameState,
   LobbyView,
+  NightView,
   Player,
   PlayerId,
   PlayerView,
@@ -40,8 +42,8 @@ export function toPlayerView(state: GameState, viewerId: PlayerId): PlayerView {
     settings: state.settings,
     lobby: state.phase === "lobby" ? lobbyView(state) : null,
     readyIds: state.phase === "reveal" ? state.revealReady : [],
-    // The night and vote views arrive with night actions and voting.
-    night: null,
+    night: state.phase === "night" ? nightView(state, viewer) : null,
+    // The vote view arrives with voting.
     vote: null,
     investigations: state.investigations
       .filter((i) => i.detectiveId === viewer.id)
@@ -101,4 +103,22 @@ function lobbyView(state: GameState): LobbyView {
     balance: balanceHint(playerCount, counts.mafia),
     canStart: issues.length === 0,
   };
+}
+
+function nightView(state: GameState, viewer: Player): NightView {
+  const myRole = nightRoleOf(state, viewer.id);
+  return {
+    myRole,
+    myTargetId: currentNightTarget(state, viewer.id),
+    validTargetIds: myRole ? validNightTargets(state, viewer.id) : [],
+    mafiaVotes: viewer.role === "mafia" ? state.night.mafiaVotes : null,
+  };
+}
+
+function currentNightTarget(state: GameState, playerId: PlayerId): PlayerId | null {
+  const { mafiaVotes, protections } = state.night;
+  const investigation = state.investigations.find(
+    (i) => i.detectiveId === playerId && i.round === state.round,
+  );
+  return mafiaVotes[playerId] ?? protections[playerId] ?? investigation?.targetId ?? null;
 }

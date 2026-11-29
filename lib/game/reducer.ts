@@ -1,5 +1,6 @@
 import { fail } from "./helpers";
 import { joinGame, leaveGame, markReady, startGame, updateSettings } from "./lobby";
+import { submitNightAction } from "./night";
 import type { GameAction, GameContext, GameResult, GameState } from "./types";
 
 /**
@@ -18,6 +19,8 @@ export function applyAction(state: GameState, action: GameAction, ctx: GameConte
       return startGame(state, action.playerId, ctx.random);
     case "ready":
       return markReady(state, action.playerId);
+    case "nightAction":
+      return submitNightAction(state, action.playerId, action.targetId);
     // Each phase's actions arrive with the commit that builds that phase.
     default:
       return fail("NOT_ALLOWED", `"${action.type}" isn't supported yet.`);

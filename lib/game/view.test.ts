@@ -158,3 +158,57 @@ describe("lobby view", () => {
     expect(toPlayerView(game(), "p1").lobby).toBeNull();
   });
 });
+
+describe("night view", () => {
+  const night = (state: GameState, playerId: string, targetId: string) =>
+    act(state, { type: "nightAction", playerId, targetId });
+
+  it("tells each role what they can do, and villagers that they sleep", () => {
+    expect(toPlayerView(game(), "p1").night).toEqual({
+      myRole: "mafia",
+      myTargetId: null,
+      validTargetIds: ["p3", "p4", "p5", "p6", "p7", "p8"],
+      mafiaVotes: {},
+    });
+    expect(toPlayerView(game(), "p5").night).toEqual({
+      myRole: null,
+      myTargetId: null,
+      validTargetIds: [],
+      mafiaVotes: null,
+    });
+  });
+
+  it("mafia night picks are visible only to mafia", () => {
+    const state = night(game(), "p1", "p5");
+    expect(toPlayerView(state, "p2").night?.mafiaVotes).toEqual({ p1: "p5" });
+    for (const id of ["p3", "p4", "p5", "p6"]) {
+      expect(toPlayerView(state, id).night?.mafiaVotes).toBeNull();
+      expect(JSON.stringify(toPlayerView(state, id))).not.toContain('"mafiaVotes":{');
+    }
+  });
+
+  it("doctor protections are never in anyone else's view", () => {
+    const state = night(game(), "p3", "p6");
+    for (const p of state.players) {
+      const v = toPlayerView(state, p.id);
+      expect(JSON.stringify(v)).not.toContain("protections");
+      expect(v.night?.myTargetId).toBe(p.id === "p3" ? "p6" : null);
+    }
+  });
+
+  it("shows a detective tonight's investigation as their current target", () => {
+    const state = night(game(), "p4", "p1");
+    expect(toPlayerView(state, "p4").night?.myTargetId).toBe("p1");
+  });
+
+  it("dead players sleep", () => {
+    const state = withEliminations(game(), [
+      { kind: "nightResult", round: 1, killedId: "p3", savedId: null, revealedRole: null },
+    ]);
+    expect(toPlayerView(state, "p3").night?.myRole).toBeNull();
+  });
+
+  it("is only sent at night", () => {
+    expect(toPlayerView(lobbyWith(5), "p1").night).toBeNull();
+  });
+});
