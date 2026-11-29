@@ -1,0 +1,17 @@
+export const MIN_PLAYERS = 4;
+export const MAX_PLAYERS = 20;
+
+export const ROLE_LIMITS = {
+  mafia: { min: 1, max: MAX_PLAYERS },
+  doctor: { min: 0, max: 2 },
+  detective: { min: 0, max: 2 },
+} as const;
+
+/** Mafia-to-player ratios used for the advisory balance hint. */
+export const BALANCE_THRESHOLDS = {
+  villageFavouredBelow: 0.2,
+  mafiaFavouredAbove: 0.3,
+} as const;
+
+/** About one mafia member per this many players. */
+export const PLAYERS_PER_MAFIA = 4;
