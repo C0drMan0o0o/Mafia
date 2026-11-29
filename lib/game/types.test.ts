@@ -4,14 +4,16 @@ import type { Player, PlayerView, PublicPlayer } from "./types";
 
 describe("role secrecy in view types", () => {
   it("does not let a full Player be used as a PublicPlayer", () => {
-    expectTypeOf<Player>().not.toExtend<PublicPlayer>();
+    // isHost added so the role is the only thing that can make this fail.
+    expectTypeOf<Player & { isHost: boolean }>().not.toExtend<PublicPlayer>();
   });
 
   it("does not let a PublicPlayer carry a role", () => {
     const leaked = {
       id: "p1",
       name: "Ana",
-      isAlive: true,
+      alive: true,
+      isHost: false,
       role: "mafia",
     } as const;
     expectTypeOf(leaked).not.toExtend<PublicPlayer>();

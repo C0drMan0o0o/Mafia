@@ -1,164 +1,211 @@
 /**
- * Core types for the game engine.
+ * Core data model for the Mafia engine.
  *
- * `GameState` is the server's full, secret state. Clients only ever receive a
- * `PlayerView`, built per player, which never contains another player's role.
+ * Two families of types live here:
+ *  - Server-side state (`GameState`, `Player`) which contains every secret.
+ *  - Client-facing views (`PlayerView`, `PublicPlayer`) built by `toPlayerView`.
+ *
+ * `PublicPlayer` declares `role?: never`, so passing a `Player` (which has a
+ * role) where a `PublicPlayer` is expected is a compile error rather than a
+ * silent leak.
  */
 
 export type PlayerId = string;
 
 export type Role = "mafia" | "doctor" | "detective" | "villager";
 
-export type Phase = "lobby" | "night" | "discussion" | "voting" | "gameOver";
+export type Phase = "lobby" | "reveal" | "night" | "day" | "vote" | "over";
 
-export type Winner = "village" | "mafia";
+export type Team = "mafia" | "village";
 
-/** Counts the host sets in the lobby. Villagers fill the remaining seats. */
 export interface RoleCounts {
-  readonly mafia: number;
-  readonly doctor: number;
-  readonly detective: number;
+  mafia: number;
+  doctor: number;
+  detective: number;
 }
 
-export interface GameSettings {
-  readonly roleCounts: RoleCounts;
-  readonly doctorCanSelfProtect: boolean;
-  /** When false, a doctor can't protect the same player two nights in a row. */
-  readonly doctorCanRepeatProtect: boolean;
-  /** Whether a player eliminated by day vote has their role announced. */
-  readonly revealRoleOnElimination: boolean;
+export interface CustomRoleCounts {
+  counts: RoleCounts;
+  /** Player count at the moment the host set these numbers. */
+  playerCountWhenSet: number;
+}
+
+export interface Settings {
+  /** `null` means "follow the recommended counts for the current player count". */
+  customRoleCounts: CustomRoleCounts | null;
+  doctorCanSelfProtect: boolean;
+  doctorCanRepeatProtect: boolean;
+  revealRoleOnElimination: boolean;
 }
 
 export interface Player {
-  readonly id: PlayerId;
-  readonly name: string;
-  /** Null until the game starts and roles are assigned. */
-  readonly role: Role | null;
-  readonly isAlive: boolean;
+  id: PlayerId;
+  name: string;
+  role: Role | null;
+  alive: boolean;
 }
 
-export interface InvestigationResult {
-  readonly round: number;
-  readonly targetId: PlayerId;
-  readonly isMafia: boolean;
+export type VoteChoice = PlayerId | "skip";
+
+export interface Investigation {
+  detectiveId: PlayerId;
+  targetId: PlayerId;
+  round: number;
+  isMafia: boolean;
 }
 
-/** Each map is keyed by the acting player's id. */
-export interface NightActions {
-  readonly mafiaVotes: Readonly<Record<PlayerId, PlayerId>>;
-  readonly protections: Readonly<Record<PlayerId, PlayerId>>;
-  readonly investigations: Readonly<Record<PlayerId, PlayerId>>;
+export interface NightState {
+  mafiaVotes: Record<PlayerId, PlayerId>;
+  protections: Record<PlayerId, PlayerId>;
+  /** Detectives who already investigated this night. */
+  investigated: PlayerId[];
 }
 
-/** Public announcements. They never say who a doctor protected. */
+export interface Protection {
+  targetId: PlayerId;
+  round: number;
+}
+
 export type GameEvent =
   | {
-      readonly type: "nightEnded";
-      readonly round: number;
-      readonly killedId: PlayerId | null;
+      kind: "nightResult";
+      round: number;
+      killedId: PlayerId | null;
+      /** The mafia's target when a doctor protected them. Public; the doctor stays secret. */
+      savedId: PlayerId | null;
+      revealedRole: Role | null;
     }
   | {
-      readonly type: "dayEnded";
-      readonly round: number;
-      readonly eliminatedId: PlayerId | null;
-      /** Null when nobody was eliminated or the host hides roles. */
-      readonly revealedRole: Role | null;
+      kind: "voteResult";
+      round: number;
+      outcome: "eliminated" | "tie" | "skipped" | "noVotes";
+      eliminatedId: PlayerId | null;
+      revealedRole: Role | null;
     };
 
 export interface GameState {
-  readonly phase: Phase;
-  readonly hostId: PlayerId;
-  /** In join order. */
-  readonly players: readonly Player[];
-  readonly settings: GameSettings;
-  /** 0 in the lobby; becomes 1 with the first night. */
-  readonly round: number;
-  readonly nightActions: NightActions;
-  /** Keyed by voter. A null vote means "skip". */
-  readonly dayVotes: Readonly<Record<PlayerId, PlayerId | null>>;
-  /** Each doctor's target from the previous night, for the repeat rule. */
-  readonly previousProtections: Readonly<Record<PlayerId, PlayerId>>;
-  /** Keyed by detective. Each detective only ever sees their own list. */
-  readonly investigationResults: Readonly<
-    Record<PlayerId, readonly InvestigationResult[]>
-  >;
-  readonly events: readonly GameEvent[];
-  readonly winner: Winner | null;
+  code: string;
+  hostId: PlayerId;
+  players: Player[];
+  settings: Settings;
+  phase: Phase;
+  /** Epoch ms. Whichever request arrives after this moves the game on; null when the phase has no deadline. */
+  phaseEndsAt: number | null;
+  round: number;
+  night: NightState;
+  votes: Record<PlayerId, VoteChoice>;
+  revealReady: PlayerId[];
+  lastProtections: Record<PlayerId, Protection>;
+  investigations: Investigation[];
+  events: GameEvent[];
+  winner: Team | null;
 }
 
-/**
- * Everything the engine accepts. `playerId` is the authenticated actor; the
- * API layer sets it from the player's token, never from the request body.
- */
+export interface GameContext {
+  now: number;
+  /** Returns a float in [0, 1). Injected so role assignment is testable. */
+  random: () => number;
+}
+
 export type GameAction =
-  | { readonly type: "join"; readonly playerId: PlayerId; readonly name: string }
-  | { readonly type: "leave"; readonly playerId: PlayerId }
-  | {
-      readonly type: "updateSettings";
-      readonly playerId: PlayerId;
-      readonly settings: GameSettings;
-    }
-  | { readonly type: "start"; readonly playerId: PlayerId }
-  /** Mafia vote, doctor protection or detective investigation, by the actor's role. */
-  | {
-      readonly type: "nightAction";
-      readonly playerId: PlayerId;
-      readonly targetId: PlayerId;
-    }
-  /** Host only: moves from discussion to voting before the timer runs out. */
-  | { readonly type: "endDiscussion"; readonly playerId: PlayerId }
-  | {
-      readonly type: "vote";
-      readonly playerId: PlayerId;
-      /** Null means "skip". */
-      readonly targetId: PlayerId | null;
-    };
+  | { type: "join"; playerId: PlayerId; name: string }
+  | { type: "leave"; playerId: PlayerId }
+  | { type: "updateSettings"; playerId: PlayerId; patch: SettingsPatch }
+  | { type: "start"; playerId: PlayerId }
+  | { type: "ready"; playerId: PlayerId }
+  | { type: "nightAction"; playerId: PlayerId; targetId: PlayerId }
+  | { type: "endDiscussion"; playerId: PlayerId }
+  | { type: "vote"; playerId: PlayerId; choice: VoteChoice };
 
-/**
- * A player as other players see them. `role?: never` makes a full `Player`
- * unassignable here, so leaking roles into a view is a compile error.
- */
-export interface PublicPlayer {
-  readonly id: PlayerId;
-  readonly name: string;
-  readonly isAlive: boolean;
-  readonly role?: never;
+export interface SettingsPatch {
+  /** `null` resets to the recommended counts. */
+  roleCounts?: RoleCounts | null;
+  doctorCanSelfProtect?: boolean;
+  doctorCanRepeatProtect?: boolean;
+  revealRoleOnElimination?: boolean;
 }
 
-/** Secret information only the viewing player receives, shaped by their role. */
-export type RoleInfo =
-  | {
-      readonly role: "mafia";
-      readonly fellowMafiaIds: readonly PlayerId[];
-      /** Tonight's picks by every living mafia member, keyed by voter. */
-      readonly mafiaVotes: Readonly<Record<PlayerId, PlayerId>>;
-    }
-  | {
-      readonly role: "doctor";
-      readonly protectingId: PlayerId | null;
-      readonly lastProtectedId: PlayerId | null;
-    }
-  | {
-      readonly role: "detective";
-      readonly investigatingId: PlayerId | null;
-      readonly results: readonly InvestigationResult[];
-    }
-  | { readonly role: "villager" };
+export type GameErrorCode =
+  | "NOT_FOUND"
+  | "NOT_HOST"
+  | "NOT_IN_ROOM"
+  | "NAME_TAKEN"
+  | "INVALID_NAME"
+  | "ROOM_FULL"
+  | "GAME_STARTED"
+  | "INVALID_SETUP"
+  | "INVALID_SETTINGS"
+  | "WRONG_PHASE"
+  | "NOT_ALLOWED"
+  | "INVALID_TARGET";
+
+export interface GameError {
+  code: GameErrorCode;
+  message: string;
+}
+
+export type GameResult =
+  | { ok: true; state: GameState }
+  | { ok: false; error: GameError };
+
+// ---------------------------------------------------------------------------
+// Client-facing view
+// ---------------------------------------------------------------------------
+
+export interface PublicPlayer {
+  id: PlayerId;
+  name: string;
+  alive: boolean;
+  isHost: boolean;
+  /** Never present: makes `Player -> PublicPlayer` assignment a type error. */
+  role?: never;
+}
+
+export type BalanceHint = "Mafia-favoured" | "Balanced" | "Village-favoured";
+
+export interface LobbyView {
+  roleCounts: RoleCounts;
+  villagers: number;
+  isCustom: boolean;
+  issues: string[];
+  warnings: string[];
+  balance: BalanceHint;
+  canStart: boolean;
+}
+
+export type NightRole = "mafia" | "doctor" | "detective";
+
+export interface NightView {
+  /** What this viewer may do tonight, or null if they sleep. */
+  myRole: NightRole | null;
+  myTargetId: PlayerId | null;
+  validTargetIds: PlayerId[];
+  /** Mafia only: every living mafia member's current pick. */
+  mafiaVotes: Record<PlayerId, PlayerId> | null;
+}
+
+export interface VoteView {
+  votes: Record<PlayerId, VoteChoice>;
+  myVote: VoteChoice | null;
+  validTargetIds: PlayerId[];
+}
 
 export interface PlayerView {
-  readonly phase: Phase;
-  readonly round: number;
-  readonly hostId: PlayerId;
-  readonly players: readonly PublicPlayer[];
-  /** Role counts are public; who holds each role is not. */
-  readonly settings: GameSettings;
-  readonly events: readonly GameEvent[];
-  readonly me: {
-    readonly id: PlayerId;
-    /** Null in the lobby, before roles are assigned. */
-    readonly roleInfo: RoleInfo | null;
-  };
-  readonly winner: Winner | null;
-  /** Everyone's role, sent only once the game is over. */
-  readonly revealedRoles: Readonly<Record<PlayerId, Role>> | null;
+  code: string;
+  phase: Phase;
+  phaseEndsAt: number | null;
+  round: number;
+  me: { id: PlayerId; name: string; role: Role | null; alive: boolean; isHost: boolean };
+  players: PublicPlayer[];
+  /** Roles this viewer is allowed to know, keyed by player id. */
+  knownRoles: Partial<Record<PlayerId, Role>>;
+  settings: Settings;
+  lobby: LobbyView | null;
+  readyIds: PlayerId[];
+  night: NightView | null;
+  vote: VoteView | null;
+  /** Detective only: this viewer's own investigation results. */
+  investigations: Omit<Investigation, "detectiveId">[];
+  events: GameEvent[];
+  winner: Team | null;
 }
