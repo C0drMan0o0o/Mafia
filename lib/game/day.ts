@@ -6,7 +6,7 @@ import {
   livingPlayers,
   ok,
 } from "./helpers";
-import { enterNight, enterVote } from "./phases";
+import { continueOrFinish, enterNight, enterVote } from "./phases";
 import type {
   GameEvent,
   GameResult,
@@ -84,5 +84,5 @@ export function resolveVote(state: GameState): GameState {
     ],
   };
   const afterVote = eliminatedId ? eliminate(withEvent, eliminatedId) : withEvent;
-  return enterNight(afterVote);
+  return continueOrFinish(afterVote, enterNight);
 }

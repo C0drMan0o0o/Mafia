@@ -7,7 +7,7 @@ import {
   livingWithRole,
   ok,
 } from "./helpers";
-import { enterDay } from "./phases";
+import { continueOrFinish, enterDay } from "./phases";
 import type { GameResult, GameState, NightRole, PlayerId, Protection } from "./types";
 
 /** The role a player acts as tonight, or null if they sleep. */
@@ -128,7 +128,7 @@ export function resolveNight(state: GameState): GameState {
     ],
   };
   const afterKill = killedId ? eliminate(withProtections, killedId) : withProtections;
-  return enterDay(afterKill);
+  return continueOrFinish(afterKill, enterDay);
 }
 
 function protectionsThisRound(state: GameState): Record<PlayerId, Protection> {
