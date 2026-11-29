@@ -1,6 +1,6 @@
 import { createGame } from "./lobby";
 import { applyAction } from "./reducer";
-import type { GameAction, GameContext, GameResult, GameState } from "./types";
+import type { GameAction, GameContext, GameResult, GameState, Role, Settings } from "./types";
 
 export const T0 = 1_000_000;
 
@@ -28,4 +28,19 @@ export function lobbyWith(playerCount: number): GameState {
     state = act(state, { type: "join", playerId: `p${i}`, name: `Player ${i}` });
   }
   return state;
+}
+
+/**
+ * A game at night round 1 with roles dealt exactly as given (p1 gets roles[0]...).
+ * Bypasses the shuffle so tests can reason about specific players.
+ */
+export function nightWith(roles: Role[], settings: Partial<Settings> = {}): GameState {
+  const lobby = lobbyWith(roles.length);
+  return {
+    ...lobby,
+    settings: { ...lobby.settings, ...settings },
+    players: lobby.players.map((p, i) => ({ ...p, role: roles[i], alive: true })),
+    phase: "night",
+    round: 1,
+  };
 }
