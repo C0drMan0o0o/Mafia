@@ -1,0 +1,141 @@
+import {
+  announcedRole,
+  eliminate,
+  fail,
+  findPlayer,
+  livingPlayers,
+  livingWithRole,
+  ok,
+} from "./helpers";
+import { continueOrFinish, enterDay } from "./phases";
+import type { GameResult, GameState, NightRole, PlayerId, Protection } from "./types";
+
+/** The role a player acts as tonight, or null if they sleep. */
+export function nightRoleOf(state: GameState, playerId: PlayerId): NightRole | null {
+  const player = findPlayer(state, playerId);
+  if (!player?.alive || player.role === null || player.role === "villager") return null;
+  return player.role;
+}
+
+/** Single source of truth for night targets: used by validation and the view. */
+export function validNightTargets(state: GameState, playerId: PlayerId): PlayerId[] {
+  const role = nightRoleOf(state, playerId);
+  const living = livingPlayers(state);
+  switch (role) {
+    case "mafia":
+      return living.filter((p) => p.role !== "mafia").map((p) => p.id);
+    case "doctor":
+      return living
+        .filter((p) => state.settings.doctorCanSelfProtect || p.id !== playerId)
+        .filter((p) => state.settings.doctorCanRepeatProtect || !protectedLastNight(state, playerId, p.id))
+        .map((p) => p.id);
+    case "detective":
+      return living.filter((p) => p.id !== playerId).map((p) => p.id);
+    default:
+      return [];
+  }
+}
+
+function protectedLastNight(state: GameState, doctorId: PlayerId, targetId: PlayerId): boolean {
+  const last = state.lastProtections[doctorId];
+  return last !== undefined && last.round === state.round - 1 && last.targetId === targetId;
+}
+
+/** Mafia vote, doctor protection or detective investigation, depending on the actor's role. */
+export function submitNightAction(state: GameState, playerId: PlayerId, targetId: PlayerId): GameResult {
+  if (state.phase !== "night") return fail("WRONG_PHASE", "It is not night.");
+  const role = nightRoleOf(state, playerId);
+  if (role === null) return fail("NOT_ALLOWED", "You have no action tonight.");
+  if (role === "detective" && state.night.investigated.includes(playerId)) {
+    return fail("NOT_ALLOWED", "You already investigated someone tonight.");
+  }
+  if (!validNightTargets(state, playerId).includes(targetId)) {
+    return fail("INVALID_TARGET", "You can't choose that player tonight.");
+  }
+  const next = recordNightAction(state, role, playerId, targetId);
+  return ok(isNightComplete(next) ? resolveNight(next) : next);
+}
+
+function recordNightAction(
+  state: GameState,
+  role: NightRole,
+  playerId: PlayerId,
+  targetId: PlayerId,
+): GameState {
+  const { night } = state;
+  if (role === "mafia") {
+    return { ...state, night: { ...night, mafiaVotes: { ...night.mafiaVotes, [playerId]: targetId } } };
+  }
+  if (role === "doctor") {
+    return { ...state, night: { ...night, protections: { ...night.protections, [playerId]: targetId } } };
+  }
+  const target = findPlayer(state, targetId);
+  return {
+    ...state,
+    night: { ...night, investigated: [...night.investigated, playerId] },
+    investigations: [
+      ...state.investigations,
+      { detectiveId: playerId, targetId, round: state.round, isMafia: target?.role === "mafia" },
+    ],
+  };
+}
+
+/** True once every living night-role player has acted. Roles with 0 members are skipped. */
+export function isNightComplete(state: GameState): boolean {
+  const { mafiaVotes, protections, investigated } = state.night;
+  return (
+    livingWithRole(state, "mafia").every((p) => p.id in mafiaVotes) &&
+    livingWithRole(state, "doctor").every((p) => p.id in protections) &&
+    livingWithRole(state, "detective").every((p) => investigated.includes(p.id))
+  );
+}
+
+/** The player picked by a strict majority of living mafia, or null (ties, splits, no votes). */
+export function mafiaTarget(state: GameState): PlayerId | null {
+  const livingMafia = livingWithRole(state, "mafia").length;
+  const tally = new Map<PlayerId, number>();
+  for (const target of Object.values(state.night.mafiaVotes)) {
+    tally.set(target, (tally.get(target) ?? 0) + 1);
+  }
+  for (const [target, votes] of tally) {
+    if (votes * 2 > livingMafia) return target;
+  }
+  return null;
+}
+
+/**
+ * Applies the mafia kill unless any doctor protected the target. The public
+ * event says who died or who was saved, but never which doctor saved them.
+ */
+export function resolveNight(state: GameState): GameState {
+  const target = mafiaTarget(state);
+  const isProtected = target !== null && Object.values(state.night.protections).includes(target);
+  const killedId = target !== null && !isProtected ? target : null;
+  const savedId = isProtected ? target : null;
+
+  const withProtections: GameState = {
+    ...state,
+    lastProtections: { ...state.lastProtections, ...protectionsThisRound(state) },
+    events: [
+      ...state.events,
+      {
+        kind: "nightResult",
+        round: state.round,
+        killedId,
+        savedId,
+        revealedRole: killedId ? announcedRole(state, killedId) : null,
+      },
+    ],
+  };
+  const afterKill = killedId ? eliminate(withProtections, killedId) : withProtections;
+  return continueOrFinish(afterKill, enterDay);
+}
+
+function protectionsThisRound(state: GameState): Record<PlayerId, Protection> {
+  return Object.fromEntries(
+    Object.entries(state.night.protections).map(([doctorId, targetId]) => [
+      doctorId,
+      { targetId, round: state.round },
+    ]),
+  );
+}

@@ -1,0 +1,238 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS, MAX_NAME_LENGTH } from "./constants";
+import { createGame, normalizeName } from "./lobby";
+import { applyAction } from "./reducer";
+import { act, ctx, errorCode, lobbyWith, T0, unwrap } from "./test-utils";
+import type { GameState, SettingsPatch } from "./types";
+
+/** Lobby rules don't care how the game started, only that it has. */
+const started = (state: GameState): GameState => ({ ...state, phase: "night", round: 1 });
+
+const updateSettings = (playerId: string, patch: SettingsPatch) =>
+  ({ type: "updateSettings", playerId, patch }) as const;
+
+describe("createGame", () => {
+  it("creates a lobby with the host as the only player", () => {
+    const state = unwrap(createGame("ABCD", "host", "  Vito  "));
+
+    expect(state.code).toBe("ABCD");
+    expect(state.phase).toBe("lobby");
+    expect(state.phaseEndsAt).toBeNull();
+    expect(state.hostId).toBe("host");
+    expect(state.players).toEqual([{ id: "host", name: "Vito", role: null, alive: true }]);
+  });
+
+  it("starts with the default house rules and recommended role counts", () => {
+    expect(unwrap(createGame("ABCD", "host", "Vito")).settings).toEqual(DEFAULT_SETTINGS);
+    expect(DEFAULT_SETTINGS.customRoleCounts).toBeNull();
+  });
+
+  it("rejects an empty or overlong name", () => {
+    expect(errorCode(createGame("ABCD", "h", "   "))).toBe("INVALID_NAME");
+    expect(errorCode(createGame("ABCD", "h", "x".repeat(MAX_NAME_LENGTH + 1)))).toBe("INVALID_NAME");
+  });
+});
+
+describe("normalizeName", () => {
+  it("trims and collapses inner whitespace", () => {
+    expect(normalizeName("  Don   Vito \t Corleone ")).toBe("Don Vito Corleone");
+  });
+
+  it("accepts a name of the maximum length", () => {
+    expect(normalizeName("x".repeat(MAX_NAME_LENGTH))).toHaveLength(MAX_NAME_LENGTH);
+  });
+});
+
+describe("join", () => {
+  it("adds players in join order", () => {
+    expect(lobbyWith(3).players.map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("rejects a name that is already taken, ignoring case", () => {
+    const result = applyAction(lobbyWith(1), { type: "join", playerId: "p2", name: "player 1" }, ctx());
+    expect(errorCode(result)).toBe("NAME_TAKEN");
+  });
+
+  it("rejects a player who is already in the room", () => {
+    const result = applyAction(lobbyWith(2), { type: "join", playerId: "p2", name: "Again" }, ctx());
+    expect(errorCode(result)).toBe("NOT_ALLOWED");
+  });
+
+  it("rejects joining after the game has started", () => {
+    const result = applyAction(started(lobbyWith(5)), { type: "join", playerId: "p9", name: "Late" }, ctx());
+    expect(errorCode(result)).toBe("GAME_STARTED");
+  });
+
+  it("rejects a 21st player", () => {
+    const result = applyAction(lobbyWith(20), { type: "join", playerId: "x", name: "Extra" }, ctx());
+    expect(errorCode(result)).toBe("ROOM_FULL");
+  });
+
+  it("does not change the previous state", () => {
+    const before = lobbyWith(1);
+    act(before, { type: "join", playerId: "p2", name: "Ben" });
+    expect(before.players).toHaveLength(1);
+  });
+});
+
+describe("leave", () => {
+  it("removes the player and keeps the host", () => {
+    const state = act(lobbyWith(3), { type: "leave", playerId: "p2" });
+    expect(state.players.map((p) => p.id)).toEqual(["p1", "p3"]);
+    expect(state.hostId).toBe("p1");
+  });
+
+  it("passes host to the next player when the host leaves", () => {
+    const state = act(lobbyWith(3), { type: "leave", playerId: "p1" });
+    expect(state.hostId).toBe("p2");
+    expect(state.players.map((p) => p.id)).toEqual(["p2", "p3"]);
+  });
+
+  it("leaves an empty lobby when the last player goes", () => {
+    expect(act(lobbyWith(1), { type: "leave", playerId: "p1" }).players).toEqual([]);
+  });
+
+  it("rejects a player who is not in the room", () => {
+    expect(errorCode(applyAction(lobbyWith(2), { type: "leave", playerId: "p9" }, ctx()))).toBe("NOT_IN_ROOM");
+  });
+
+  it("is not allowed once the game started", () => {
+    const result = applyAction(started(lobbyWith(5)), { type: "leave", playerId: "p2" }, ctx());
+    expect(errorCode(result)).toBe("WRONG_PHASE");
+  });
+});
+
+describe("settings", () => {
+  it("only the host can change settings", () => {
+    const result = applyAction(lobbyWith(5), updateSettings("p2", { revealRoleOnElimination: false }), ctx());
+    expect(errorCode(result)).toBe("NOT_HOST");
+  });
+
+  it("are locked once the game starts", () => {
+    const result = applyAction(started(lobbyWith(5)), updateSettings("p1", { revealRoleOnElimination: false }), ctx());
+    expect(errorCode(result)).toBe("GAME_STARTED");
+  });
+
+  it("changes only the fields in the patch", () => {
+    const state = act(lobbyWith(5), updateSettings("p1", { doctorCanSelfProtect: false }));
+    expect(state.settings).toEqual({ ...DEFAULT_SETTINGS, doctorCanSelfProtect: false });
+  });
+
+  it("stores custom role counts with the player count at the time", () => {
+    const state = act(lobbyWith(6), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 0, detective: 1 } }));
+    expect(state.settings.customRoleCounts).toEqual({
+      counts: { mafia: 2, doctor: 0, detective: 1 },
+      playerCountWhenSet: 6,
+    });
+  });
+
+  it("keeps custom counts when players join or leave", () => {
+    const custom = act(lobbyWith(7), updateSettings("p1", { roleCounts: { mafia: 3, doctor: 0, detective: 0 } }));
+    const state = act(custom, { type: "leave", playerId: "p7" });
+    expect(state.settings.customRoleCounts).toEqual(custom.settings.customRoleCounts);
+  });
+
+  it("rejects out-of-range role counts on the server", () => {
+    const result = applyAction(
+      lobbyWith(6),
+      updateSettings("p1", { roleCounts: { mafia: 1, doctor: 3, detective: 0 } }),
+      ctx(),
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "INVALID_SETTINGS", message: "Doctor count must be between 0 and 2." },
+    });
+  });
+
+  it("accepts counts that only become invalid for the current player count", () => {
+    const state = act(lobbyWith(4), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 1, detective: 1 } }));
+    expect(state.settings.customRoleCounts?.counts.mafia).toBe(2);
+  });
+
+  it("resets to recommended counts with roleCounts: null", () => {
+    const custom = act(lobbyWith(6), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 0, detective: 0 } }));
+    const state = act(custom, updateSettings("p1", { roleCounts: null }));
+    expect(state.settings.customRoleCounts).toBeNull();
+  });
+});
+
+describe("start", () => {
+  const start = { type: "start", playerId: "p1" } as const;
+
+  it("only the host can start", () => {
+    expect(errorCode(applyAction(lobbyWith(5), { type: "start", playerId: "p2" }, ctx()))).toBe("NOT_HOST");
+  });
+
+  it("rejects starting twice", () => {
+    const state = act(lobbyWith(5), start);
+    expect(errorCode(applyAction(state, start, ctx()))).toBe("GAME_STARTED");
+  });
+
+  it("rejects starting with fewer than 4 players, explaining why", () => {
+    expect(applyAction(lobbyWith(3), start, ctx())).toEqual({
+      ok: false,
+      error: {
+        code: "INVALID_SETUP",
+        message: "Need at least 4 players (currently 3).",
+      },
+    });
+  });
+
+  it("starts a 4-player game with the recommended 1 mafia, 1 doctor, 1 detective", () => {
+    const state = act(lobbyWith(4), start);
+    expect(state.phase).toBe("reveal");
+    expect(state.players.map((p) => p.role).sort()).toEqual(["detective", "doctor", "mafia", "villager"]);
+  });
+
+  it("rejects an invalid custom setup on the server even if the UI was bypassed", () => {
+    const state = act(lobbyWith(5), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 2, detective: 2 } }));
+    expect(errorCode(applyAction(state, start, ctx()))).toBe("INVALID_SETUP");
+  });
+
+  it("deals the configured counts and enters the reveal phase", () => {
+    const custom = act(lobbyWith(9), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 2, detective: 2 } }));
+    const state = act(custom, start);
+
+    const roles = state.players.map((p) => p.role);
+    expect(roles.filter((r) => r === "mafia")).toHaveLength(2);
+    expect(roles.filter((r) => r === "doctor")).toHaveLength(2);
+    expect(roles.filter((r) => r === "detective")).toHaveLength(2);
+    expect(roles.filter((r) => r === "villager")).toHaveLength(3);
+    expect(state.phase).toBe("reveal");
+    expect(state.revealReady).toEqual([]);
+  });
+
+  it("uses the injected random source, so different seeds deal different roles", () => {
+    const lobby = lobbyWith(8);
+    const a = unwrap(applyAction(lobby, start, ctx(T0, () => 0)));
+    const b = unwrap(applyAction(lobby, start, ctx(T0, () => 0.99)));
+    expect(a.players.map((p) => p.role)).not.toEqual(b.players.map((p) => p.role));
+  });
+});
+
+describe("reveal", () => {
+  const revealing = () => act(lobbyWith(5), { type: "start", playerId: "p1" });
+
+  it("moves to night 1 once everyone is ready", () => {
+    let state = revealing();
+    for (const id of ["p1", "p2", "p3", "p4"]) state = act(state, { type: "ready", playerId: id });
+    expect(state.phase).toBe("reveal");
+
+    state = act(state, { type: "ready", playerId: "p5" });
+    expect(state.phase).toBe("night");
+    expect(state.round).toBe(1);
+  });
+
+  it("counts a player who taps ready twice only once", () => {
+    const once = act(revealing(), { type: "ready", playerId: "p2" });
+    expect(act(once, { type: "ready", playerId: "p2" }).revealReady).toEqual(["p2"]);
+  });
+
+  it("rejects a player who is not in the room", () => {
+    expect(errorCode(applyAction(revealing(), { type: "ready", playerId: "p9" }, ctx()))).toBe("NOT_IN_ROOM");
+  });
+
+  it("is rejected outside the reveal phase", () => {
+    expect(errorCode(applyAction(lobbyWith(5), { type: "ready", playerId: "p1" }, ctx()))).toBe("WRONG_PHASE");
+  });
+});

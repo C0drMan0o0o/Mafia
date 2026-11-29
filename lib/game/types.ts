@@ -1,0 +1,211 @@
+/**
+ * Core data model for the Mafia engine.
+ *
+ * Two families of types live here:
+ *  - Server-side state (`GameState`, `Player`) which contains every secret.
+ *  - Client-facing views (`PlayerView`, `PublicPlayer`) built by `toPlayerView`.
+ *
+ * `PublicPlayer` declares `role?: never`, so passing a `Player` (which has a
+ * role) where a `PublicPlayer` is expected is a compile error rather than a
+ * silent leak.
+ */
+
+export type PlayerId = string;
+
+export type Role = "mafia" | "doctor" | "detective" | "villager";
+
+export type Phase = "lobby" | "reveal" | "night" | "day" | "vote" | "over";
+
+export type Team = "mafia" | "village";
+
+export interface RoleCounts {
+  mafia: number;
+  doctor: number;
+  detective: number;
+}
+
+export interface CustomRoleCounts {
+  counts: RoleCounts;
+  /** Player count at the moment the host set these numbers. */
+  playerCountWhenSet: number;
+}
+
+export interface Settings {
+  /** `null` means "follow the recommended counts for the current player count". */
+  customRoleCounts: CustomRoleCounts | null;
+  doctorCanSelfProtect: boolean;
+  doctorCanRepeatProtect: boolean;
+  revealRoleOnElimination: boolean;
+}
+
+export interface Player {
+  id: PlayerId;
+  name: string;
+  role: Role | null;
+  alive: boolean;
+}
+
+export type VoteChoice = PlayerId | "skip";
+
+export interface Investigation {
+  detectiveId: PlayerId;
+  targetId: PlayerId;
+  round: number;
+  isMafia: boolean;
+}
+
+export interface NightState {
+  mafiaVotes: Record<PlayerId, PlayerId>;
+  protections: Record<PlayerId, PlayerId>;
+  /** Detectives who already investigated this night. */
+  investigated: PlayerId[];
+}
+
+export interface Protection {
+  targetId: PlayerId;
+  round: number;
+}
+
+export type GameEvent =
+  | {
+      kind: "nightResult";
+      round: number;
+      killedId: PlayerId | null;
+      /** The mafia's target when a doctor protected them. Public; the doctor stays secret. */
+      savedId: PlayerId | null;
+      revealedRole: Role | null;
+    }
+  | {
+      kind: "voteResult";
+      round: number;
+      outcome: "eliminated" | "tie" | "skipped" | "noVotes";
+      eliminatedId: PlayerId | null;
+      revealedRole: Role | null;
+    };
+
+export interface GameState {
+  code: string;
+  hostId: PlayerId;
+  players: Player[];
+  settings: Settings;
+  phase: Phase;
+  /** Epoch ms. Whichever request arrives after this moves the game on; null when the phase has no deadline. */
+  phaseEndsAt: number | null;
+  round: number;
+  night: NightState;
+  votes: Record<PlayerId, VoteChoice>;
+  revealReady: PlayerId[];
+  lastProtections: Record<PlayerId, Protection>;
+  investigations: Investigation[];
+  events: GameEvent[];
+  winner: Team | null;
+}
+
+export interface GameContext {
+  now: number;
+  /** Returns a float in [0, 1). Injected so role assignment is testable. */
+  random: () => number;
+}
+
+export type GameAction =
+  | { type: "join"; playerId: PlayerId; name: string }
+  | { type: "leave"; playerId: PlayerId }
+  | { type: "updateSettings"; playerId: PlayerId; patch: SettingsPatch }
+  | { type: "start"; playerId: PlayerId }
+  | { type: "ready"; playerId: PlayerId }
+  | { type: "nightAction"; playerId: PlayerId; targetId: PlayerId }
+  | { type: "endDiscussion"; playerId: PlayerId }
+  | { type: "vote"; playerId: PlayerId; choice: VoteChoice };
+
+export interface SettingsPatch {
+  /** `null` resets to the recommended counts. */
+  roleCounts?: RoleCounts | null;
+  doctorCanSelfProtect?: boolean;
+  doctorCanRepeatProtect?: boolean;
+  revealRoleOnElimination?: boolean;
+}
+
+export type GameErrorCode =
+  | "NOT_FOUND"
+  | "NOT_HOST"
+  | "NOT_IN_ROOM"
+  | "NAME_TAKEN"
+  | "INVALID_NAME"
+  | "ROOM_FULL"
+  | "GAME_STARTED"
+  | "INVALID_SETUP"
+  | "INVALID_SETTINGS"
+  | "WRONG_PHASE"
+  | "NOT_ALLOWED"
+  | "INVALID_TARGET";
+
+export interface GameError {
+  code: GameErrorCode;
+  message: string;
+}
+
+export type GameResult =
+  | { ok: true; state: GameState }
+  | { ok: false; error: GameError };
+
+// ---------------------------------------------------------------------------
+// Client-facing view
+// ---------------------------------------------------------------------------
+
+export interface PublicPlayer {
+  id: PlayerId;
+  name: string;
+  alive: boolean;
+  isHost: boolean;
+  /** Never present: makes `Player -> PublicPlayer` assignment a type error. */
+  role?: never;
+}
+
+export type BalanceHint = "Mafia-favoured" | "Balanced" | "Village-favoured";
+
+export interface LobbyView {
+  roleCounts: RoleCounts;
+  villagers: number;
+  isCustom: boolean;
+  issues: string[];
+  warnings: string[];
+  balance: BalanceHint;
+  canStart: boolean;
+}
+
+export type NightRole = "mafia" | "doctor" | "detective";
+
+export interface NightView {
+  /** What this viewer may do tonight, or null if they sleep. */
+  myRole: NightRole | null;
+  myTargetId: PlayerId | null;
+  validTargetIds: PlayerId[];
+  /** Mafia only: every living mafia member's current pick. */
+  mafiaVotes: Record<PlayerId, PlayerId> | null;
+}
+
+export interface VoteView {
+  votes: Record<PlayerId, VoteChoice>;
+  myVote: VoteChoice | null;
+  validTargetIds: PlayerId[];
+}
+
+export interface PlayerView {
+  code: string;
+  phase: Phase;
+  phaseEndsAt: number | null;
+  round: number;
+  me: { id: PlayerId; name: string; role: Role | null; alive: boolean; isHost: boolean };
+  players: PublicPlayer[];
+  /** Roles this viewer is allowed to know, keyed by player id. */
+  knownRoles: Partial<Record<PlayerId, Role>>;
+  settings: Settings;
+  lobby: LobbyView | null;
+  readyIds: PlayerId[];
+  night: NightView | null;
+  vote: VoteView | null;
+  /** Detective only: this viewer's own investigation results. */
+  investigations: Omit<Investigation, "detectiveId">[];
+  events: GameEvent[];
+  winner: Team | null;
+}
