@@ -4,6 +4,12 @@ import { POST as create } from "@/app/api/rooms/route";
 import { GET as getState } from "@/app/api/rooms/[code]/route";
 import { POST as join } from "@/app/api/rooms/[code]/join/route";
 import { POST as leave } from "@/app/api/rooms/[code]/leave/route";
+import { PATCH as settings } from "@/app/api/rooms/[code]/settings/route";
+import { POST as start } from "@/app/api/rooms/[code]/start/route";
+import { POST as ready } from "@/app/api/rooms/[code]/ready/route";
+import { POST as act } from "@/app/api/rooms/[code]/act/route";
+import { POST as endDiscussion } from "@/app/api/rooms/[code]/end-discussion/route";
+import { POST as vote } from "@/app/api/rooms/[code]/vote/route";
 
 /** Integration test of the real route handlers against the in-memory store. */
 
@@ -42,6 +48,10 @@ async function setUpGame() {
 }
 
 const poll = (code: string, token?: string) => getState(req(undefined, token, "GET"), params(code));
+
+async function viewOf(code: string, token: string): Promise<PlayerView> {
+  return (await read<PlayerView>(await poll(code, token))).body.data;
+}
 
 describe("API routes", () => {
   it("validates the request body", async () => {
@@ -100,5 +110,90 @@ describe("API routes", () => {
     expect(status).toBe(200);
     expect(body.data).toEqual({ left: true });
     expect((await poll(host.code, guests[0].token)).status).toBe(401);
+  });
+
+  it("only the host may change settings (403)", async () => {
+    const { host, guests } = await setUpGame();
+    const res = await settings(req({ revealRoleOnElimination: false }, guests[0].token, "PATCH"), params(host.code));
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects unknown settings fields (400)", async () => {
+    const { host } = await setUpGame();
+    const res = await settings(req({ timersEnabled: false }, host.token, "PATCH"), params(host.code));
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects an invalid setup at start with a clear message (422)", async () => {
+    const { host } = await setUpGame();
+    await settings(req({ roleCounts: { mafia: 3, doctor: 0, detective: 0 } }, host.token, "PATCH"), params(host.code));
+    const { status, body } = await read<unknown>(await start(req({}, host.token), params(host.code)));
+    expect(status).toBe(422);
+    expect(body.error.code).toBe("INVALID_SETUP");
+  });
+
+  it("no response ever contains another player's role", async () => {
+    const { host, seats } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+
+    for (const seat of seats) {
+      const view = await viewOf(host.code, seat.token);
+      const ownRole = view.me.role;
+      const known = Object.keys(view.knownRoles);
+      if (ownRole === "mafia") {
+        expect(Object.values(view.knownRoles).every((r) => r === "mafia")).toBe(true);
+      } else {
+        expect(known).toEqual([seat.playerId]);
+      }
+      expect(view.players.every((p) => !("role" in p))).toBe(true);
+    }
+  });
+
+  it("rejects a night action during the reveal phase", async () => {
+    const { host, seats } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+    const views = await Promise.all(seats.map((s) => viewOf(host.code, s.token)));
+    const villagerIndex = views.findIndex((v) => v.me.role === "villager");
+    const res = await act(req({ targetId: seats[0].playerId }, seats[villagerIndex].token), params(host.code));
+    expect(res.status).toBe(409); // still in the reveal phase
+  });
+
+  it("plays a full round: reveal, night, discussion and vote", async () => {
+    const { host, seats } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+
+    let phase = "";
+    for (const seat of seats) {
+      phase = (await read<PlayerView>(await ready(req(undefined, seat.token), params(host.code)))).body.data.phase;
+    }
+    expect(phase).toBe("night");
+
+    const nightViews = await Promise.all(seats.map((s) => viewOf(host.code, s.token)));
+    for (const [i, view] of nightViews.entries()) {
+      if (!view.night?.myRole) continue;
+      const res = await act(req({ targetId: view.night.validTargetIds[0] }, seats[i].token), params(host.code));
+      expect(res.status).toBe(200);
+      phase = (await read<PlayerView>(res)).body.data.phase;
+    }
+    expect(phase).toBe("day");
+
+    const dayViews = await Promise.all(seats.map((s) => viewOf(host.code, s.token)));
+    for (const view of dayViews) {
+      expect(view.investigations).toHaveLength(view.me.role === "detective" ? 1 : 0);
+      expect(view.players.every((p) => !("role" in p))).toBe(true);
+    }
+
+    const opened = await read<PlayerView>(await endDiscussion(req(undefined, host.token), params(host.code)));
+    expect(opened.body.data.phase).toBe("vote");
+
+    const voters = seats.filter((_, i) => dayViews[i].me.alive);
+    for (const voter of voters) {
+      const res = await vote(req({ choice: "skip" }, voter.token), params(host.code));
+      expect(res.status).toBe(200);
+      phase = (await read<PlayerView>(res)).body.data.phase;
+    }
+    expect(phase).toBe("night");
+    const last = (await viewOf(host.code, host.token)).events.at(-1);
+    expect(last).toMatchObject({ kind: "voteResult", outcome: "skipped" });
   });
 });
