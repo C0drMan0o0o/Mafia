@@ -161,7 +161,52 @@ describe("clearSeat", () => {
     clearSeat("ABCD");
 
     expect(parseSeat(shared.getItem("mafia:seat:ABCD"))).toEqual(bo);
-    expect(readLastRoom()).toBe("ABCD");
+    expect(shared.getItem("mafia:lastRoom")).toBe("ABCD");
+  });
+
+  it("never falls back to another player's seat in the tab that left", () => {
+    saveSeat("ABCD", ann);
+    const annTab = tab;
+    switchToNewTab();
+    saveSeat("ABCD", bo);
+    vi.stubGlobal("sessionStorage", annTab);
+
+    clearSeat("ABCD");
+
+    expect(readSeatRaw("ABCD")).toBeNull();
+    expect(readLastRoom()).toBeNull();
+  });
+
+  it("never pins another player's seat in the tab that left", () => {
+    saveSeat("ABCD", ann);
+    shared.setItem("mafia:seat:ABCD", JSON.stringify(bo));
+    clearSeat("ABCD");
+
+    pinSeat("ABCD", JSON.stringify(bo));
+
+    expect(readSeatRaw("ABCD")).toBeNull();
+  });
+
+  it("lets the tab that left take a new seat", () => {
+    saveSeat("ABCD", ann);
+    clearSeat("ABCD");
+
+    saveSeat("ABCD", bo);
+
+    expect(parseSeat(readSeatRaw("ABCD"))).toEqual(bo);
+  });
+
+  it("still restores the shared seat in a brand-new tab", () => {
+    saveSeat("ABCD", ann);
+    const annTab = tab;
+    switchToNewTab();
+    saveSeat("ABCD", bo);
+    vi.stubGlobal("sessionStorage", annTab);
+    clearSeat("ABCD");
+
+    switchToNewTab();
+
+    expect(parseSeat(readSeatRaw("ABCD"))).toEqual(bo);
   });
 
   it("keeps the last room when it is a different room", () => {

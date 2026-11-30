@@ -17,11 +17,19 @@ const NAME_KEY = "mafia:name";
 const LAST_ROOM_KEY = "mafia:lastRoom";
 const CHANGE_EVENT = "mafia:session";
 
+/**
+ * Left in a tab's sessionStorage when it gives up its seat, so the tab doesn't
+ * fall back to the shared copy, which may be another player's seat in the room.
+ */
+const RELEASED = "";
+
 const seatKey = (code: string) => `${SEAT_PREFIX}${code.toUpperCase()}`;
 
 export function readSeatRaw(code: string): string | null {
   const key = seatKey(code);
-  return sessionStorage.getItem(key) ?? localStorage.getItem(key);
+  const own = sessionStorage.getItem(key);
+  if (own === RELEASED) return null;
+  return own ?? localStorage.getItem(key);
 }
 
 /** Ties this tab to the seat it is showing, so other tabs' joins can't change it. */
@@ -54,7 +62,7 @@ export function saveSeat(code: string, seat: StoredSeat): void {
 export function clearSeat(code: string): void {
   const key = seatKey(code);
   const mine = sessionStorage.getItem(key);
-  sessionStorage.removeItem(key);
+  sessionStorage.setItem(key, RELEASED);
   if (mine === null || localStorage.getItem(key) === mine) {
     localStorage.removeItem(key);
     if (localStorage.getItem(LAST_ROOM_KEY) === code.toUpperCase()) localStorage.removeItem(LAST_ROOM_KEY);

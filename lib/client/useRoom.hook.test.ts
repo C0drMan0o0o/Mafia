@@ -117,6 +117,20 @@ describe("a lost seat", () => {
     expect(result.current.view).toBeNull();
   });
 
+  it("doesn't take over another player's seat in the same browser", async () => {
+    const { result } = await renderReady();
+    const otherTabsSeat = { playerId: "p2", token: "tok-bo" };
+    localStorage.setItem(SEAT_KEY, JSON.stringify(otherTabsSeat));
+    getState.mockRejectedValueOnce(new ApiError("UNAUTHORIZED", "Your seat is no longer valid.", 401));
+
+    pollNow();
+
+    await waitFor(() => expect(result.current.status).toBe("lost"));
+    expect(result.current.seat).toBeNull();
+    expect(sessionStorage.getItem(SEAT_KEY)).not.toBe(JSON.stringify(otherTabsSeat));
+    expect(getState).not.toHaveBeenCalledWith(CODE, otherTabsSeat.token);
+  });
+
   it("is ready again after joining with a new seat", async () => {
     getState.mockRejectedValueOnce(new ApiError("NOT_FOUND", "Room not found.", 404));
     saveSeat(CODE, SEAT);
