@@ -9,6 +9,7 @@ import { JoinRoomForm } from "./JoinRoomForm";
 import { LobbyScreen } from "./LobbyScreen";
 import { PhaseHeader } from "./PhaseHeader";
 import { PlayerRoster } from "./PlayerRoster";
+import { RoleReveal } from "./RoleReveal";
 
 /** Container: owns the room subscription and lays out the screen for the current phase. */
 export function RoomScreen({ code }: { code: string }) {
@@ -58,6 +59,8 @@ function PhaseBody({ view, room }: { view: PlayerView; room: RoomHandle }) {
   switch (view.phase) {
     case "lobby":
       return <LobbyScreen view={view} room={room} />;
+    case "reveal":
+      return <RoleReveal view={view} room={room} />;
     default:
       return null;
   }
