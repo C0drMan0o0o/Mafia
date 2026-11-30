@@ -189,6 +189,62 @@ describe("settings", () => {
   });
 });
 
+describe("playAgain", () => {
+  const again = (playerId = "p1") => ({ type: "playAgain", playerId }) as const;
+
+  /** A finished game: p1 (mafia) was voted out, so the village won. */
+  const finished = () => {
+    const lobby = act(lobbyWith(6), updateSettings("p1", { roleCounts: { mafia: 1, doctor: 2, detective: 0 }, timersEnabled: false }));
+    const begun = act(lobby, { type: "start", playerId: "p1" });
+    const over: GameState = {
+      ...begun,
+      phase: "over",
+      round: 2,
+      winner: "village",
+      players: begun.players.map((p, i) => ({ ...p, alive: i !== 0 })),
+      events: [{ kind: "voteResult", round: 2, outcome: "eliminated", eliminatedId: "p1", revealedRole: "mafia" }],
+      investigations: [{ detectiveId: "p2", targetId: "p1", round: 1, isMafia: true }],
+    };
+    return { lobby, over };
+  };
+
+  it("returns to the lobby with the same players, host and settings", () => {
+    const { lobby, over } = finished();
+    const next = act(over, again());
+    expect(next.phase).toBe("lobby");
+    expect(next.phaseEndsAt).toBeNull();
+    expect(next.players.map((p) => p.name)).toEqual(lobby.players.map((p) => p.name));
+    expect(next.hostId).toBe(over.hostId);
+    expect(next.settings).toEqual(lobby.settings);
+  });
+
+  it("clears roles, deaths and everything that happened in the last game", () => {
+    const next = act(finished().over, again());
+    expect(next.players.every((p) => p.role === null && p.alive)).toBe(true);
+    expect(next.round).toBe(0);
+    expect(next.events).toEqual([]);
+    expect(next.investigations).toEqual([]);
+    expect(next.winner).toBeNull();
+    expect(toPlayerView(next, "p2", T0).knownRoles).toEqual({});
+  });
+
+  it("deals roles again on the next start", () => {
+    const next = act(act(finished().over, again()), { type: "start", playerId: "p1" });
+    expect(next.phase).toBe("reveal");
+    expect(next.players.every((p) => p.role !== null)).toBe(true);
+  });
+
+  it("only the host can play again", () => {
+    expect(errorCode(applyAction(finished().over, again("p2"), ctx()))).toBe("NOT_HOST");
+  });
+
+  it("is only possible once the game is over", () => {
+    expect(errorCode(applyAction(lobbyWith(5), again(), ctx()))).toBe("WRONG_PHASE");
+    const begun = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    expect(errorCode(applyAction(begun, again(), ctx()))).toBe("WRONG_PHASE");
+  });
+});
+
 describe("transferHost", () => {
   const transfer = (playerId: string, newHostId: string) => ({ type: "transferHost", playerId, newHostId }) as const;
 

@@ -72,7 +72,7 @@ function PhaseBody({ view, room }: { view: PlayerView; room: RoomHandle }) {
     case "vote":
       return <DayScreen view={view} room={room} />;
     case "over":
-      return <GameOverScreen view={view} />;
+      return <GameOverScreen view={view} room={room} />;
   }
 }
 

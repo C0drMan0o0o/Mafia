@@ -63,6 +63,8 @@ export const api = {
     request<PlayerView>(room(code, "transfer-host"), { method: "POST", token, body: { newHostId } }),
   vote: (code: string, token: string, choice: VoteChoice) =>
     request<PlayerView>(room(code, "vote"), { method: "POST", token, body: { choice } }),
+  playAgain: (code: string, token: string) =>
+    request<PlayerView>(room(code, "play-again"), { method: "POST", token, body: {} }),
   leave: (code: string, token: string) =>
     request<{ left: true }>(room(code, "leave"), { method: "POST", token, body: {} }),
 };

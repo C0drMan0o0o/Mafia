@@ -136,6 +136,18 @@ export function markReady(state: GameState, playerId: PlayerId, now: number): Ga
   return ok(everyoneReady ? enterNight(next, now) : next);
 }
 
+/** Host only, once the game is over: back to the lobby with the same players and settings. */
+export function playAgain(state: GameState, playerId: PlayerId): GameResult {
+  if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start a new game.");
+  if (state.phase !== "over") return fail("WRONG_PHASE", "The game is not over yet.");
+  return ok({
+    ...resetGameFields(state),
+    phase: "lobby",
+    phaseEndsAt: null,
+    players: state.players.map((p) => ({ ...p, role: null, alive: true })),
+  });
+}
+
 /** Clears everything from a previous game; players and settings stay. */
 function resetGameFields(state: GameState): GameState {
   return {

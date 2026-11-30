@@ -97,6 +97,7 @@ describe("routes", () => {
       { newHostId: "p2" },
     ],
     ["vote", () => api.vote("ABCD", "t", "skip"), "POST", "/api/rooms/ABCD/vote", { choice: "skip" }],
+    ["playAgain", () => api.playAgain("ABCD", "t"), "POST", "/api/rooms/ABCD/play-again", {}],
     ["leave", () => api.leave("ABCD", "t"), "POST", "/api/rooms/ABCD/leave", {}],
   ];
 
