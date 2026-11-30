@@ -2,6 +2,8 @@
 
 A party game for one table and a phone each. One player opens a room, everyone else joins with a four-letter code, and the server deals the roles, runs every night and vote, and keeps the secrets to itself.
 
+**Play it:** [sanjith-mafia.vercel.app](https://sanjith-mafia.vercel.app)
+
 Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstash Redis · Vitest · Vercel
 
 ## Features
