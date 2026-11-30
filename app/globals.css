@@ -1,26 +1,107 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Design tokens. Noir palette: lamp-black surfaces, bone-coloured type,
+ * blood red for the mafia and danger, brass for the host and highlights,
+ * and one muted colour per town role so roles read at a glance.
+ */
+@theme {
+  --color-ink: #0b0908;
+  --color-coal: #141110;
+  --color-smoke: #1f1a17;
+  --color-soot: #2c2521;
+  --color-ash: #8f847b;
+  --color-bone: #ede4d6;
+  --color-parchment: #c9bba6;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-blood: #a3161f;
+  --color-ember: #d93a34;
+  --color-brass: #c9a24a;
+  --color-moss: #7fa57f;
+  --color-steel: #7b9cc4;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --font-display: var(--font-playfair), "Times New Roman", serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-flicker: flicker 6s infinite;
+  --animate-rise: rise 600ms var(--ease-out-expo) both;
+  --animate-drift: drift 14s ease-in-out infinite alternate;
+
+  @keyframes flicker {
+    0%, 92%, 100% { opacity: 1; }
+    93% { opacity: 0.55; }
+    95% { opacity: 0.9; }
+    97% { opacity: 0.7; }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes drift {
+    from { transform: translate3d(-4%, -2%, 0) scale(1); }
+    to { transform: translate3d(4%, 3%, 0) scale(1.08); }
   }
 }
 
+:root {
+  color-scheme: dark;
+  /* Atmosphere glow; each phase swaps it via [data-phase]. */
+  --glow: 163 22 31;
+}
+
+[data-phase="night"] { --glow: 70 98 160; }
+[data-phase="day"],
+[data-phase="vote"] { --glow: 201 140 60; }
+[data-phase="over"] { --glow: 201 162 74; }
+
+/* Only <html> gets a background, so the fixed .atmosphere layer (z-index -1) shows through <body>. */
+html {
+  background: var(--color-ink);
+  color: var(--color-bone);
+}
+
+/* Playfair defaults to old-style figures; counts and timers read better lining. */
+.font-display {
+  font-feature-settings: "lnum" 1;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Vignette lit by the phase colour, plus film grain. */
+.atmosphere {
+  position: fixed;
+  inset: -10%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 50% 0%, rgb(var(--glow) / 0.28), transparent 70%),
+    radial-gradient(80% 60% at 50% 110%, rgb(var(--glow) / 0.12), transparent 70%);
+  transition: background 1.2s ease;
+  animation: var(--animate-drift);
+}
+
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
