@@ -7,6 +7,7 @@ import { useRoom, type RoomHandle } from "@/lib/client/useRoom";
 import { Notice } from "@/components/ui/Notice";
 import { DayScreen } from "./DayScreen";
 import { GameOverScreen } from "./GameOverScreen";
+import { HostTransfer } from "./HostTransfer";
 import { JoinRoomForm } from "./JoinRoomForm";
 import { LobbyScreen } from "./LobbyScreen";
 import { NightScreen } from "./NightScreen";
@@ -52,6 +53,7 @@ export function RoomScreen({ code }: { code: string }) {
           </Notice>
         )}
         <PhaseBody view={view} room={room} />
+        <HostTransfer view={view} room={room} />
         {view.phase !== "lobby" && view.phase !== "over" && <PlayerRoster view={view} />}
       </div>
     </Shell>

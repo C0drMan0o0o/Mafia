@@ -10,6 +10,7 @@ import { POST as ready } from "@/app/api/rooms/[code]/ready/route";
 import { POST as act } from "@/app/api/rooms/[code]/act/route";
 import { POST as endDiscussion } from "@/app/api/rooms/[code]/end-discussion/route";
 import { POST as advance } from "@/app/api/rooms/[code]/advance/route";
+import { POST as transferHost } from "@/app/api/rooms/[code]/transfer-host/route";
 import { POST as vote } from "@/app/api/rooms/[code]/vote/route";
 
 /** Integration test of the real route handlers against the in-memory store. */
@@ -196,6 +197,35 @@ describe("API routes", () => {
     const { status, body } = await read<unknown>(await advance(req(undefined, host.token), params(host.code)));
     expect(status).toBe(409);
     expect(body.error.code).toBe("WRONG_PHASE");
+  });
+
+  it("lets the host pass hosting to another player", async () => {
+    const { host, guests } = await setUpGame();
+    const res = await transferHost(req({ newHostId: guests[0].playerId }, host.token), params(host.code));
+    const { status, body } = await read<PlayerView>(res);
+    expect(status).toBe(200);
+    expect(body.data.me.isHost).toBe(false);
+    expect((await viewOf(host.code, guests[0].token)).me.isHost).toBe(true);
+  });
+
+  it("only the host may pass hosting on (403)", async () => {
+    const { host, guests } = await setUpGame();
+    const res = await transferHost(req({ newHostId: guests[1].playerId }, guests[0].token), params(host.code));
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects passing hosting to someone not in the room (400)", async () => {
+    const { host } = await setUpGame();
+    const { status, body } = await read<unknown>(await transferHost(req({ newHostId: "ghost" }, host.token), params(host.code)));
+    expect(status).toBe(400);
+    expect(body.error.code).toBe("INVALID_TARGET");
+  });
+
+  it("rejects a transfer without a player id (400)", async () => {
+    const { host } = await setUpGame();
+    const { status, body } = await read<unknown>(await transferHost(req({}, host.token), params(host.code)));
+    expect(status).toBe(400);
+    expect(body.error.code).toBe("BAD_REQUEST");
   });
 
   it("rejects a night action during the reveal phase", async () => {

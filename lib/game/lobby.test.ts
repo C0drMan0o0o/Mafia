@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, MAX_NAME_LENGTH } from "./constants";
 import { createGame, normalizeName } from "./lobby";
 import { applyAction } from "./reducer";
+import { toPlayerView } from "./view";
 import { act, ctx, errorCode, lobbyWith, T0, unwrap } from "./test-utils";
 import type { GameState, SettingsPatch } from "./types";
 
@@ -185,6 +186,46 @@ describe("settings", () => {
     const custom = act(lobbyWith(6), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 0, detective: 0 } }));
     const state = act(custom, updateSettings("p1", { roleCounts: null }));
     expect(state.settings.customRoleCounts).toBeNull();
+  });
+});
+
+describe("transferHost", () => {
+  const transfer = (playerId: string, newHostId: string) => ({ type: "transferHost", playerId, newHostId }) as const;
+
+  it("hands host controls to another player", () => {
+    const state = act(lobbyWith(5), transfer("p1", "p3"));
+    expect(state.hostId).toBe("p3");
+    expect(toPlayerView(state, "p3", T0).me.isHost).toBe(true);
+    expect(toPlayerView(state, "p1", T0).me.isHost).toBe(false);
+  });
+
+  it("the old host loses host actions and the new host gains them", () => {
+    const state = act(lobbyWith(5), transfer("p1", "p2"));
+    expect(errorCode(applyAction(state, { type: "start", playerId: "p1" }, ctx()))).toBe("NOT_HOST");
+    expect(act(state, { type: "start", playerId: "p2" }).phase).toBe("reveal");
+  });
+
+  it("works mid-game without changing anyone's role or the phase", () => {
+    const begun = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    const next = act(begun, transfer("p1", "p4"));
+    expect(next.hostId).toBe("p4");
+    expect(next.players).toEqual(begun.players);
+    expect(next.phase).toBe(begun.phase);
+  });
+
+  it("can go to a dead player, who keeps only the host controls", () => {
+    const night = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    const withDead = { ...night, players: night.players.map((p) => (p.id === "p5" ? { ...p, alive: false } : p)) };
+    expect(act(withDead, transfer("p1", "p5")).hostId).toBe("p5");
+  });
+
+  it("only the host can pass it on", () => {
+    expect(errorCode(applyAction(lobbyWith(5), transfer("p2", "p3"), ctx()))).toBe("NOT_HOST");
+  });
+
+  it("rejects passing it to yourself or to someone not in the room", () => {
+    expect(errorCode(applyAction(lobbyWith(5), transfer("p1", "p1"), ctx()))).toBe("NOT_ALLOWED");
+    expect(errorCode(applyAction(lobbyWith(5), transfer("p1", "ghost"), ctx()))).toBe("INVALID_TARGET");
   });
 });
 

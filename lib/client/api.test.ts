@@ -89,6 +89,13 @@ describe("routes", () => {
     ["act", () => api.act("ABCD", "t", "p2"), "POST", "/api/rooms/ABCD/act", { targetId: "p2" }],
     ["endDiscussion", () => api.endDiscussion("ABCD", "t"), "POST", "/api/rooms/ABCD/end-discussion", {}],
     ["advance", () => api.advance("ABCD", "t"), "POST", "/api/rooms/ABCD/advance", {}],
+    [
+      "transferHost",
+      () => api.transferHost("ABCD", "t", "p2"),
+      "POST",
+      "/api/rooms/ABCD/transfer-host",
+      { newHostId: "p2" },
+    ],
     ["vote", () => api.vote("ABCD", "t", "skip"), "POST", "/api/rooms/ABCD/vote", { choice: "skip" }],
     ["leave", () => api.leave("ABCD", "t"), "POST", "/api/rooms/ABCD/leave", {}],
   ];

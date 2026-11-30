@@ -1,6 +1,6 @@
 import { castVote, endDiscussion, resolveVote } from "./day";
 import { fail, ok } from "./helpers";
-import { joinGame, leaveGame, markReady, startGame, updateSettings } from "./lobby";
+import { joinGame, leaveGame, markReady, startGame, transferHost, updateSettings } from "./lobby";
 import { resolveNight, submitNightAction } from "./night";
 import { enterNight, enterVote } from "./phases";
 import type { GameAction, GameContext, GameResult, GameState, PlayerId } from "./types";
@@ -65,6 +65,8 @@ export function applyAction(state: GameState, action: GameAction, ctx: GameConte
       return endDiscussion(current, action.playerId, ctx.now);
     case "advancePhase":
       return advancePhase(current, action.playerId, ctx.now);
+    case "transferHost":
+      return transferHost(current, action.playerId, action.newHostId);
     case "vote":
       return castVote(current, action.playerId, action.choice, ctx.now);
   }

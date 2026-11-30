@@ -127,6 +127,7 @@ export type GameAction =
   | { type: "endDiscussion"; playerId: PlayerId }
   /** Host only: end the current phase now, as if its timer had run out. */
   | { type: "advancePhase"; playerId: PlayerId }
+  | { type: "transferHost"; playerId: PlayerId; newHostId: PlayerId }
   | { type: "vote"; playerId: PlayerId; choice: VoteChoice };
 
 export interface SettingsPatch {

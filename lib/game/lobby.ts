@@ -47,6 +47,14 @@ export function leaveGame(state: GameState, playerId: PlayerId): GameResult {
   return ok({ ...state, players, hostId });
 }
 
+/** The host hands their controls to another player. Allowed in any phase; roles are untouched. */
+export function transferHost(state: GameState, playerId: PlayerId, newHostId: PlayerId): GameResult {
+  if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can pass on hosting.");
+  if (newHostId === playerId) return fail("NOT_ALLOWED", "You are already the host.");
+  if (!findPlayer(state, newHostId)) return fail("INVALID_TARGET", "That player isn't in this room.");
+  return ok({ ...state, hostId: newHostId });
+}
+
 /**
  * Host only, lobby only. Out-of-range counts and timer lengths are rejected
  * here; checks that depend on the player count run at start, since players
