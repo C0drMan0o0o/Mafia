@@ -2,9 +2,11 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useRoom } from "@/lib/client/useRoom";
+import type { PlayerView } from "@/lib/game/types";
+import { useRoom, type RoomHandle } from "@/lib/client/useRoom";
 import { Notice } from "@/components/ui/Notice";
 import { JoinRoomForm } from "./JoinRoomForm";
+import { LobbyScreen } from "./LobbyScreen";
 import { PhaseHeader } from "./PhaseHeader";
 import { PlayerRoster } from "./PlayerRoster";
 
@@ -45,10 +47,20 @@ export function RoomScreen({ code }: { code: string }) {
             {room.actionError}
           </Notice>
         )}
-        <PlayerRoster view={view} />
+        <PhaseBody view={view} room={room} />
+        {view.phase !== "lobby" && <PlayerRoster view={view} />}
       </div>
     </Shell>
   );
+}
+
+function PhaseBody({ view, room }: { view: PlayerView; room: RoomHandle }) {
+  switch (view.phase) {
+    case "lobby":
+      return <LobbyScreen view={view} room={room} />;
+    default:
+      return null;
+  }
 }
 
 function Shell({ phase, children }: { phase?: string; children: ReactNode }) {
