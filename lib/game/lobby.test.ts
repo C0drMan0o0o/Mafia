@@ -149,6 +149,38 @@ describe("settings", () => {
     expect(state.settings.customRoleCounts?.counts.mafia).toBe(2);
   });
 
+  it("turns timers off and on", () => {
+    const off = act(lobbyWith(5), updateSettings("p1", { timersEnabled: false }));
+    expect(off.settings.timersEnabled).toBe(false);
+    expect(act(off, updateSettings("p1", { timersEnabled: true })).settings.timersEnabled).toBe(true);
+  });
+
+  it("changes only the timer lengths given", () => {
+    const state = act(lobbyWith(5), updateSettings("p1", { durations: { discussion: 300 } }));
+    expect(state.settings.durations).toEqual({ ...DEFAULT_SETTINGS.durations, discussion: 300 });
+  });
+
+  it("accepts timer lengths at the edges of their ranges", () => {
+    const state = act(lobbyWith(5), updateSettings("p1", { durations: { night: 15, discussion: 900, vote: 300 } }));
+    expect(state.settings.durations).toEqual({ night: 15, discussion: 900, vote: 300 });
+  });
+
+  it("rejects timer lengths out of range, naming each one", () => {
+    const result = applyAction(lobbyWith(5), updateSettings("p1", { durations: { night: 14, vote: 301 } }), ctx());
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "INVALID_SETTINGS",
+        message: "Night timer must be between 15 and 300 seconds. Vote timer must be between 15 and 300 seconds.",
+      },
+    });
+  });
+
+  it("rejects timer lengths that aren't whole seconds", () => {
+    const result = applyAction(lobbyWith(5), updateSettings("p1", { durations: { discussion: 60.5 } }), ctx());
+    expect(errorCode(result)).toBe("INVALID_SETTINGS");
+  });
+
   it("resets to recommended counts with roleCounts: null", () => {
     const custom = act(lobbyWith(6), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 0, detective: 0 } }));
     const state = act(custom, updateSettings("p1", { roleCounts: null }));

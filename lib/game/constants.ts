@@ -13,6 +13,13 @@ export const ROLE_LIMITS = {
 /** Seconds. The reveal also ends early once everyone has seen their role. */
 export const REVEAL_SECONDS = 60;
 
+/** Host-settable phase lengths, in whole seconds. */
+export const DURATION_LIMITS: Record<keyof Durations, { min: number; max: number }> = {
+  night: { min: 15, max: 300 },
+  discussion: { min: 15, max: 900 },
+  vote: { min: 15, max: 300 },
+};
+
 export const DEFAULT_DURATIONS: Durations = {
   night: 60,
   discussion: 180,
@@ -24,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   doctorCanSelfProtect: true,
   doctorCanRepeatProtect: false,
   revealRoleOnElimination: true,
+  timersEnabled: true,
   durations: DEFAULT_DURATIONS,
 };
 

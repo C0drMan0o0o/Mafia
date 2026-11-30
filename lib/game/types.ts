@@ -43,6 +43,8 @@ export interface Settings {
   doctorCanSelfProtect: boolean;
   doctorCanRepeatProtect: boolean;
   revealRoleOnElimination: boolean;
+  /** When false, phases have no deadline: they end once everyone has acted, or when the host moves on. */
+  timersEnabled: boolean;
   durations: Durations;
 }
 
@@ -131,6 +133,9 @@ export interface SettingsPatch {
   doctorCanSelfProtect?: boolean;
   doctorCanRepeatProtect?: boolean;
   revealRoleOnElimination?: boolean;
+  timersEnabled?: boolean;
+  /** Seconds; only the lengths given change. */
+  durations?: Partial<Durations>;
 }
 
 export type GameErrorCode =

@@ -88,3 +88,34 @@ describe("deadline-driven transitions", () => {
     expect(advanceIfExpired(over, Number.MAX_SAFE_INTEGER)).toBe(over);
   });
 });
+
+describe("timers turned off", () => {
+  const untimedLobby = () =>
+    act(lobbyWith(5), { type: "updateSettings", playerId: "p1", patch: { timersEnabled: false } });
+
+  it("are on by default", () => {
+    expect(lobbyWith(5).settings.timersEnabled).toBe(true);
+  });
+
+  it("give no phase a deadline", () => {
+    let state = act(untimedLobby(), { type: "start", playerId: "p1" });
+    expect(state.phase).toBe("reveal");
+    expect(state.phaseEndsAt).toBeNull();
+    for (const id of ["p1", "p2", "p3", "p4", "p5"]) state = act(state, { type: "ready", playerId: id });
+    expect(state.phase).toBe("night");
+    expect(state.phaseEndsAt).toBeNull();
+  });
+
+  it("never move the game on by themselves, however long players wait", () => {
+    const started = act(untimedLobby(), { type: "start", playerId: "p1" });
+    expect(advanceIfExpired(started, Number.MAX_SAFE_INTEGER)).toBe(started);
+  });
+
+  it("still end a phase as soon as everyone has acted", () => {
+    const night = nightWith([...FIVE_PLAYERS], { timersEnabled: false });
+    let state = act(night, { type: "nightAction", playerId: "p1", targetId: "p3" });
+    state = act(state, { type: "nightAction", playerId: "p2", targetId: "p2" });
+    expect(state.phase).toBe("day");
+    expect(state.phaseEndsAt).toBeNull();
+  });
+});

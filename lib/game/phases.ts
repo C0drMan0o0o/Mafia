@@ -6,16 +6,19 @@ const SECOND = 1000;
 
 const EMPTY_NIGHT = { mafiaVotes: {}, protections: {}, investigated: [] };
 
-/** The deadline (epoch ms) for a phase that starts at `now` and lasts `seconds`. */
-function deadline(now: number, seconds: number): number {
-  return now + seconds * SECOND;
+/**
+ * The deadline (epoch ms) for a phase that starts at `now` and lasts `seconds`,
+ * or null when the host turned timers off.
+ */
+function deadline(state: GameState, now: number, seconds: number): number | null {
+  return state.settings.timersEnabled ? now + seconds * SECOND : null;
 }
 
 export function enterReveal(state: GameState, now: number): GameState {
   return {
     ...state,
     phase: "reveal",
-    phaseEndsAt: deadline(now, REVEAL_SECONDS),
+    phaseEndsAt: deadline(state, now, REVEAL_SECONDS),
     revealReady: [],
   };
 }
@@ -24,7 +27,7 @@ export function enterNight(state: GameState, now: number): GameState {
   return {
     ...state,
     phase: "night",
-    phaseEndsAt: deadline(now, state.settings.durations.night),
+    phaseEndsAt: deadline(state, now, state.settings.durations.night),
     round: state.round + 1,
     night: EMPTY_NIGHT,
     votes: {},
@@ -35,7 +38,7 @@ export function enterDay(state: GameState, now: number): GameState {
   return {
     ...state,
     phase: "day",
-    phaseEndsAt: deadline(now, state.settings.durations.discussion),
+    phaseEndsAt: deadline(state, now, state.settings.durations.discussion),
     night: EMPTY_NIGHT,
   };
 }
@@ -44,7 +47,7 @@ export function enterVote(state: GameState, now: number): GameState {
   return {
     ...state,
     phase: "vote",
-    phaseEndsAt: deadline(now, state.settings.durations.vote),
+    phaseEndsAt: deadline(state, now, state.settings.durations.vote),
     votes: {},
   };
 }

@@ -1,9 +1,9 @@
-import { DEFAULT_SETTINGS, MAX_NAME_LENGTH, MAX_PLAYERS } from "./constants";
+import { DEFAULT_SETTINGS, DURATION_LIMITS, MAX_NAME_LENGTH, MAX_PLAYERS } from "./constants";
 import { fail, findPlayer, ok } from "./helpers";
 import { enterNight, enterReveal } from "./phases";
 import { assignRoles } from "./roles";
 import { effectiveRoleCounts, roleCountRangeErrors, validateSetup } from "./setup";
-import type { GameResult, GameState, PlayerId, Settings, SettingsPatch } from "./types";
+import type { Durations, GameResult, GameState, PlayerId, Settings, SettingsPatch } from "./types";
 
 export function createGame(code: string, hostId: PlayerId, hostName: string): GameResult {
   const name = normalizeName(hostName);
@@ -48,8 +48,9 @@ export function leaveGame(state: GameState, playerId: PlayerId): GameResult {
 }
 
 /**
- * Host only, lobby only. Out-of-range counts are rejected here; checks that
- * depend on the player count run at start, since players may still come and go.
+ * Host only, lobby only. Out-of-range counts and timer lengths are rejected
+ * here; checks that depend on the player count run at start, since players
+ * may still come and go.
  */
 export function updateSettings(state: GameState, playerId: PlayerId, patch: SettingsPatch): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can change settings.");
@@ -59,12 +60,18 @@ export function updateSettings(state: GameState, playerId: PlayerId, patch: Sett
     const errors = roleCountRangeErrors(patch.roleCounts);
     if (errors.length > 0) return fail("INVALID_SETTINGS", errors.join(" "));
   }
+  if (patch.durations) {
+    const errors = durationRangeErrors(patch.durations);
+    if (errors.length > 0) return fail("INVALID_SETTINGS", errors.join(" "));
+  }
 
   const settings: Settings = {
     ...state.settings,
     doctorCanSelfProtect: patch.doctorCanSelfProtect ?? state.settings.doctorCanSelfProtect,
     doctorCanRepeatProtect: patch.doctorCanRepeatProtect ?? state.settings.doctorCanRepeatProtect,
     revealRoleOnElimination: patch.revealRoleOnElimination ?? state.settings.revealRoleOnElimination,
+    timersEnabled: patch.timersEnabled ?? state.settings.timersEnabled,
+    durations: { ...state.settings.durations, ...patch.durations },
     customRoleCounts:
       patch.roleCounts === undefined
         ? state.settings.customRoleCounts
@@ -73,6 +80,22 @@ export function updateSettings(state: GameState, playerId: PlayerId, patch: Sett
           : { counts: patch.roleCounts, playerCountWhenSet: state.players.length },
   };
   return ok({ ...state, settings });
+}
+
+const DURATION_LABELS: Record<keyof Durations, string> = {
+  night: "Night",
+  discussion: "Discussion",
+  vote: "Vote",
+};
+
+/** One readable message per timer length that isn't a whole number of seconds in range. */
+function durationRangeErrors(durations: Partial<Durations>): string[] {
+  return (Object.keys(DURATION_LIMITS) as (keyof Durations)[]).flatMap((key) => {
+    const value = durations[key];
+    const { min, max } = DURATION_LIMITS[key];
+    if (value === undefined || (Number.isInteger(value) && value >= min && value <= max)) return [];
+    return [`${DURATION_LABELS[key]} timer must be between ${min} and ${max} seconds.`];
+  });
 }
 
 /** Re-validates on the server, deals roles and opens the role-reveal phase. */
