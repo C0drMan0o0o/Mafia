@@ -9,6 +9,7 @@ import { POST as start } from "@/app/api/rooms/[code]/start/route";
 import { POST as ready } from "@/app/api/rooms/[code]/ready/route";
 import { POST as act } from "@/app/api/rooms/[code]/act/route";
 import { POST as endDiscussion } from "@/app/api/rooms/[code]/end-discussion/route";
+import { POST as advance } from "@/app/api/rooms/[code]/advance/route";
 import { POST as vote } from "@/app/api/rooms/[code]/vote/route";
 
 /** Integration test of the real route handlers against the in-memory store. */
@@ -172,6 +173,29 @@ describe("API routes", () => {
       }
       expect(view.players.every((p) => !("role" in p))).toBe(true);
     }
+  });
+
+  it("lets the host end the reveal early with the advance route", async () => {
+    const { host } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+    const { status, body } = await read<PlayerView>(await advance(req(undefined, host.token), params(host.code)));
+    expect(status).toBe(200);
+    expect(body.data.phase).toBe("night");
+  });
+
+  it("only the host may use the advance route (403)", async () => {
+    const { host, guests } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+    const { status, body } = await read<unknown>(await advance(req(undefined, guests[0].token), params(host.code)));
+    expect(status).toBe(403);
+    expect(body.error.code).toBe("NOT_HOST");
+  });
+
+  it("has nothing to advance in the lobby (409)", async () => {
+    const { host } = await setUpGame();
+    const { status, body } = await read<unknown>(await advance(req(undefined, host.token), params(host.code)));
+    expect(status).toBe(409);
+    expect(body.error.code).toBe("WRONG_PHASE");
   });
 
   it("rejects a night action during the reveal phase", async () => {
