@@ -5,6 +5,7 @@ import { api } from "@/lib/client/api";
 import { ROLE_INFO } from "@/lib/client/roles";
 import type { RoomHandle } from "@/lib/client/useRoom";
 import { Panel } from "@/components/ui/Panel";
+import { Announcement } from "./Announcement";
 import { TargetList } from "./TargetList";
 
 type Props = { view: PlayerView; room: RoomHandle };
@@ -13,6 +14,17 @@ type RoleProps = Props & { night: NightView };
 export function NightScreen({ view, room }: Props) {
   const night = view.night;
   if (!night) return null;
+  // Night N follows day N - 1's vote, so its result opens the night.
+  const lastVote = [...view.events].reverse().find((e) => e.kind === "voteResult");
+  return (
+    <div className="space-y-5">
+      {lastVote && lastVote.round === view.round - 1 && <Announcement event={lastVote} view={view} />}
+      <NightBody view={view} room={room} night={night} />
+    </div>
+  );
+}
+
+function NightBody({ view, room, night }: RoleProps) {
   if (!view.me.alive) return <DeadWatcher />;
 
   switch (night.myRole) {

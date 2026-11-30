@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { PlayerView } from "@/lib/game/types";
 import { useRoom, type RoomHandle } from "@/lib/client/useRoom";
 import { Notice } from "@/components/ui/Notice";
+import { DayScreen } from "./DayScreen";
 import { JoinRoomForm } from "./JoinRoomForm";
 import { LobbyScreen } from "./LobbyScreen";
 import { NightScreen } from "./NightScreen";
@@ -64,6 +65,9 @@ function PhaseBody({ view, room }: { view: PlayerView; room: RoomHandle }) {
       return <RoleReveal view={view} room={room} />;
     case "night":
       return <NightScreen view={view} room={room} />;
+    case "day":
+    case "vote":
+      return <DayScreen view={view} room={room} />;
     default:
       return null;
   }
