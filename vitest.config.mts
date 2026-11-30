@@ -9,7 +9,7 @@ export default defineConfig({
     environment: "node",
     include: ["lib/**/*.test.ts"],
     coverage: {
-      include: ["lib/game/**", "lib/server/**"],
+      include: ["lib/game/**", "lib/server/**", "lib/client/**"],
       exclude: ["**/*.test.ts", "lib/game/test-utils.ts"],
     },
   },

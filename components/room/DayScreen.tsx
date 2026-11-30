@@ -1,0 +1,116 @@
+"use client";
+
+import type { PlayerView, VoteChoice } from "@/lib/game/types";
+import { api } from "@/lib/client/api";
+import type { RoomHandle } from "@/lib/client/useRoom";
+import { Button } from "@/components/ui/Button";
+import { Panel } from "@/components/ui/Panel";
+import { Announcement } from "./Announcement";
+import { CaseFile } from "./NightScreen";
+import { TargetList } from "./TargetList";
+
+type Props = { view: PlayerView; room: RoomHandle };
+
+/** Discussion (phase "day") and voting (phase "vote"). */
+export function DayScreen({ view, room }: Props) {
+  const lastNight = [...view.events].reverse().find((e) => e.kind === "nightResult");
+  return (
+    <div className="space-y-5">
+      {lastNight && lastNight.round === view.round && <Announcement event={lastNight} view={view} />}
+      {view.phase === "day" ? <Discussion view={view} room={room} /> : <Vote view={view} room={room} />}
+      <CaseFile view={view} />
+    </div>
+  );
+}
+
+function Discussion({ view, room }: Props) {
+  return (
+    <Panel eyebrow="Discussion" title="Who among you is lying?">
+      <p className="text-parchment">
+        Talk it out. When the host ends the discussion, every living player votes to eliminate someone — or to skip.
+      </p>
+      {!view.me.alive && <p className="mt-3 text-sm text-ash">You are dead: listen, but say nothing.</p>}
+      {view.me.isHost && (
+        <Button
+          variant="secondary"
+          block
+          className="mt-5"
+          isLoading={room.isPending}
+          onClick={() => room.perform((token) => api.endDiscussion(view.code, token))}
+        >
+          End discussion and vote now
+        </Button>
+      )}
+    </Panel>
+  );
+}
+
+function Vote({ view, room }: Props) {
+  const vote = view.vote;
+  if (!vote) return null;
+  if (!view.me.alive) return <DeadVoteNotice view={view} />;
+  const cast = (choice: VoteChoice) => room.perform((token) => api.vote(view.code, token, choice));
+  const nameOf = (id: string) => (id === view.me.id ? "you" : (view.players.find((p) => p.id === id)?.name ?? "?"));
+  const votersFor = (choice: VoteChoice) =>
+    Object.entries(vote.votes)
+      .filter(([, c]) => c === choice)
+      .map(([voterId]) => nameOf(voterId));
+  const living = view.players.filter((p) => p.alive);
+  const voted = Object.keys(vote.votes).length;
+  const skippers = votersFor("skip");
+
+  return (
+    <Panel eyebrow={`Vote · ${voted} of ${living.length} cast`} title="Who should leave town?">
+      <TargetList
+        view={view}
+        targetIds={vote.validTargetIds}
+        selectedId={vote.myVote === "skip" ? null : vote.myVote}
+        isDisabled={room.isPending}
+        accent="border-brass bg-brass/10"
+        onSelect={cast}
+        renderMeta={(id) => <VoteTally names={votersFor(id)} />}
+      />
+      <button
+        type="button"
+        disabled={room.isPending}
+        aria-pressed={vote.myVote === "skip"}
+        onClick={() => cast("skip")}
+        className={`mt-3 flex min-h-14 w-full items-center justify-between rounded-xl border border-dashed px-4 transition active:scale-[0.98] disabled:active:scale-100 ${
+          vote.myVote === "skip"
+            ? "border-brass bg-brass/10 text-bone"
+            : "border-bone/20 text-parchment hover:border-bone/40"
+        }`}
+      >
+        <span className="text-lg">Skip</span>
+        <VoteTally names={skippers} />
+      </button>
+      <p className="mt-4 text-xs text-ash">
+        Votes are public. A tie, or skip matching the leader, eliminates nobody. You can change your vote until everyone
+        has voted.
+      </p>
+    </Panel>
+  );
+}
+
+/** Dead players don't get the ballot at all, only that the vote is happening. */
+function DeadVoteNotice({ view }: { view: PlayerView }) {
+  const living = view.players.filter((p) => p.alive).length;
+  const cast = Object.keys(view.vote?.votes ?? {}).length;
+  return (
+    <Panel eyebrow={`Vote · ${cast} of ${living} cast`} title="The town is voting">
+      <p className="text-parchment">You&apos;re dead, so you can&apos;t vote. Watch in silence and don&apos;t give anything away.</p>
+    </Panel>
+  );
+}
+
+function VoteTally({ names }: { names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <span className="flex items-center gap-2">
+      <span className="max-w-36 truncate text-xs">{names.join(", ")}</span>
+      <span className="grid min-w-7 place-items-center rounded-full bg-brass/20 px-2 py-0.5 font-display text-base text-brass">
+        {names.length}
+      </span>
+    </span>
+  );
+}
