@@ -1,0 +1,70 @@
+"use client";
+
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { useRoom } from "@/lib/client/useRoom";
+import { Notice } from "@/components/ui/Notice";
+import { JoinRoomForm } from "./JoinRoomForm";
+import { PhaseHeader } from "./PhaseHeader";
+import { PlayerRoster } from "./PlayerRoster";
+
+/** Container: owns the room subscription and lays out the screen for the current phase. */
+export function RoomScreen({ code }: { code: string }) {
+  const room = useRoom(code);
+
+  if (room.status === "no-seat" || room.status === "lost") {
+    return (
+      <Shell>
+        <div className="space-y-5 pt-10">
+          {room.lostReason && <Notice tone="error">{room.lostReason}</Notice>}
+          <JoinRoomForm initialCode={code} />
+          <Link href="/" className="block text-center text-sm text-ash underline underline-offset-4">
+            Back to the start
+          </Link>
+        </div>
+      </Shell>
+    );
+  }
+
+  const view = room.view;
+  if (room.status === "loading" || !view) {
+    return (
+      <Shell>
+        <Loading />
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell phase={view.phase}>
+      <PhaseHeader view={view} />
+      <div className="space-y-5 pb-8">
+        {room.connectionError && <Notice tone="warning">Reconnecting… {room.connectionError}</Notice>}
+        {room.actionError && (
+          <Notice tone="error" onDismiss={room.clearActionError}>
+            {room.actionError}
+          </Notice>
+        )}
+        <PlayerRoster view={view} />
+      </div>
+    </Shell>
+  );
+}
+
+function Shell({ phase, children }: { phase?: string; children: ReactNode }) {
+  return (
+    <main className="mx-auto min-h-dvh w-full max-w-md px-4">
+      {/* The page glow takes its colour from the phase (see globals.css). */}
+      <div aria-hidden data-phase={phase} className="atmosphere" />
+      {children}
+    </main>
+  );
+}
+
+export function Loading() {
+  return (
+    <div className="grid min-h-[60dvh] place-items-center">
+      <p className="animate-flicker font-display text-2xl italic text-parchment">Finding your seat…</p>
+    </div>
+  );
+}
