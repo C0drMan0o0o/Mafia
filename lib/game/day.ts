@@ -15,10 +15,10 @@ import type {
   VoteChoice,
 } from "./types";
 
-export function endDiscussion(state: GameState, playerId: PlayerId): GameResult {
+export function endDiscussion(state: GameState, playerId: PlayerId, now: number): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can end the discussion.");
   if (state.phase !== "day") return fail("WRONG_PHASE", "There is no discussion to end.");
-  return ok(enterVote(state));
+  return ok(enterVote(state, now));
 }
 
 export function validVoteTargets(state: GameState, voterId: PlayerId): PlayerId[] {
@@ -28,14 +28,19 @@ export function validVoteTargets(state: GameState, voterId: PlayerId): PlayerId[
     .map((p) => p.id);
 }
 
-export function castVote(state: GameState, voterId: PlayerId, choice: VoteChoice): GameResult {
+export function castVote(
+  state: GameState,
+  voterId: PlayerId,
+  choice: VoteChoice,
+  now: number,
+): GameResult {
   if (state.phase !== "vote") return fail("WRONG_PHASE", "Voting is not open.");
   if (!findPlayer(state, voterId)?.alive) return fail("NOT_ALLOWED", "Only living players can vote.");
   if (choice !== "skip" && !validVoteTargets(state, voterId).includes(choice)) {
     return fail("INVALID_TARGET", "You can't vote for that player.");
   }
   const next = { ...state, votes: { ...state.votes, [voterId]: choice } };
-  return ok(isVoteComplete(next) ? resolveVote(next) : next);
+  return ok(isVoteComplete(next) ? resolveVote(next, now) : next);
 }
 
 export function isVoteComplete(state: GameState): boolean {
@@ -68,7 +73,7 @@ export function tallyVotes(votes: Record<PlayerId, VoteChoice>): {
   return { outcome: "eliminated", eliminatedId: leaders[0] };
 }
 
-export function resolveVote(state: GameState): GameState {
+export function resolveVote(state: GameState, now: number): GameState {
   const { outcome, eliminatedId } = tallyVotes(state.votes);
   const withEvent: GameState = {
     ...state,
@@ -84,5 +89,5 @@ export function resolveVote(state: GameState): GameState {
     ],
   };
   const afterVote = eliminatedId ? eliminate(withEvent, eliminatedId) : withEvent;
-  return continueOrFinish(afterVote, enterNight);
+  return continueOrFinish(afterVote, now, enterNight);
 }

@@ -24,6 +24,13 @@ export interface RoleCounts {
   detective: number;
 }
 
+/** Phase lengths in seconds. */
+export interface Durations {
+  night: number;
+  discussion: number;
+  vote: number;
+}
+
 export interface CustomRoleCounts {
   counts: RoleCounts;
   /** Player count at the moment the host set these numbers. */
@@ -36,6 +43,7 @@ export interface Settings {
   doctorCanSelfProtect: boolean;
   doctorCanRepeatProtect: boolean;
   revealRoleOnElimination: boolean;
+  durations: Durations;
 }
 
 export interface Player {

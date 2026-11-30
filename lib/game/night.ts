@@ -42,7 +42,12 @@ function protectedLastNight(state: GameState, doctorId: PlayerId, targetId: Play
 }
 
 /** Mafia vote, doctor protection or detective investigation, depending on the actor's role. */
-export function submitNightAction(state: GameState, playerId: PlayerId, targetId: PlayerId): GameResult {
+export function submitNightAction(
+  state: GameState,
+  playerId: PlayerId,
+  targetId: PlayerId,
+  now: number,
+): GameResult {
   if (state.phase !== "night") return fail("WRONG_PHASE", "It is not night.");
   const role = nightRoleOf(state, playerId);
   if (role === null) return fail("NOT_ALLOWED", "You have no action tonight.");
@@ -53,7 +58,7 @@ export function submitNightAction(state: GameState, playerId: PlayerId, targetId
     return fail("INVALID_TARGET", "You can't choose that player tonight.");
   }
   const next = recordNightAction(state, role, playerId, targetId);
-  return ok(isNightComplete(next) ? resolveNight(next) : next);
+  return ok(isNightComplete(next) ? resolveNight(next, now) : next);
 }
 
 function recordNightAction(
@@ -107,7 +112,7 @@ export function mafiaTarget(state: GameState): PlayerId | null {
  * Applies the mafia kill unless any doctor protected the target. The public
  * event says who died or who was saved, but never which doctor saved them.
  */
-export function resolveNight(state: GameState): GameState {
+export function resolveNight(state: GameState, now: number): GameState {
   const target = mafiaTarget(state);
   const isProtected = target !== null && Object.values(state.night.protections).includes(target);
   const killedId = target !== null && !isProtected ? target : null;
@@ -128,7 +133,7 @@ export function resolveNight(state: GameState): GameState {
     ],
   };
   const afterKill = killedId ? eliminate(withProtections, killedId) : withProtections;
-  return continueOrFinish(afterKill, enterDay);
+  return continueOrFinish(afterKill, now, enterDay);
 }
 
 function protectionsThisRound(state: GameState): Record<PlayerId, Protection> {

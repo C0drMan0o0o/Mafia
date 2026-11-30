@@ -76,7 +76,12 @@ export function updateSettings(state: GameState, playerId: PlayerId, patch: Sett
 }
 
 /** Re-validates on the server, deals roles and opens the role-reveal phase. */
-export function startGame(state: GameState, playerId: PlayerId, random: () => number): GameResult {
+export function startGame(
+  state: GameState,
+  playerId: PlayerId,
+  now: number,
+  random: () => number,
+): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start the game.");
   if (state.phase !== "lobby") return fail("GAME_STARTED", "The game has already started.");
   const counts = effectiveRoleCounts(state);
@@ -87,17 +92,17 @@ export function startGame(state: GameState, playerId: PlayerId, random: () => nu
     ...resetGameFields(state),
     players: assignRoles(state.players, counts, random),
   };
-  return ok(enterReveal(dealt));
+  return ok(enterReveal(dealt, now));
 }
 
 /** "I've seen my role." Night 1 starts once everyone is ready. */
-export function markReady(state: GameState, playerId: PlayerId): GameResult {
+export function markReady(state: GameState, playerId: PlayerId, now: number): GameResult {
   if (state.phase !== "reveal") return fail("WRONG_PHASE", "Roles are not being revealed.");
   if (!findPlayer(state, playerId)) return fail("NOT_IN_ROOM", "You are not in this room.");
   if (state.revealReady.includes(playerId)) return ok(state);
   const next = { ...state, revealReady: [...state.revealReady, playerId] };
   const everyoneReady = next.players.every((p) => next.revealReady.includes(p.id));
-  return ok(everyoneReady ? enterNight(next) : next);
+  return ok(everyoneReady ? enterNight(next, now) : next);
 }
 
 /** Clears everything from a previous game; players and settings stay. */

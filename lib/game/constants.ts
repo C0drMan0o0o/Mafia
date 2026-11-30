@@ -1,4 +1,4 @@
-import type { Settings } from "./types";
+import type { Durations, Settings } from "./types";
 
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 20;
@@ -10,11 +10,21 @@ export const ROLE_LIMITS = {
   detective: { min: 0, max: 2 },
 } as const;
 
+/** Seconds. The reveal also ends early once everyone has seen their role. */
+export const REVEAL_SECONDS = 60;
+
+export const DEFAULT_DURATIONS: Durations = {
+  night: 60,
+  discussion: 180,
+  vote: 60,
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   customRoleCounts: null,
   doctorCanSelfProtect: true,
   doctorCanRepeatProtect: false,
   revealRoleOnElimination: true,
+  durations: DEFAULT_DURATIONS,
 };
 
 /** Mafia-to-player ratios used for the advisory balance hint. */

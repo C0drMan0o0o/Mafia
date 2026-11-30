@@ -41,6 +41,7 @@ export function nightWith(roles: Role[], settings: Partial<Settings> = {}): Game
     settings: { ...lobby.settings, ...settings },
     players: lobby.players.map((p, i) => ({ ...p, role: roles[i], alive: true })),
     phase: "night",
+    phaseEndsAt: T0 + lobby.settings.durations.night * 1000,
     round: 1,
   };
 }
