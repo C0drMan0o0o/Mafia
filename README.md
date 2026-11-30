@@ -75,3 +75,130 @@ After the vote, the next night begins, until one side wins.
 | Vote | 60 s | 15–300 s |
 
 While timers are on, the reveal lasts up to 60 s; it isn't adjustable. With timers off, no phase has a deadline: the reveal, night and vote end once everyone has acted, and the host can move any phase on, which is the only way to end the discussion.
+
+## Architecture
+
+The game is three layers with one rule between them: only the server ever holds the whole game, and each phone only ever receives its own view of it.
+
+```mermaid
+flowchart TB
+  subgraph Phone["Each phone (browser tab)"]
+    Screens["Screens<br/>components/room"]
+    UseRoom["useRoom<br/>seat, stale responses, clock offset"]
+    Transport["RoomTransport<br/>polling: 1.5 s, 5 s in the background"]
+    Client["Typed API client<br/>lib/client/api.ts"]
+    Screens --> UseRoom
+    UseRoom --> Transport
+    UseRoom -- "actions" --> Client
+    Transport --> Client
+  end
+
+  subgraph Server["Vercel functions (stateless)"]
+    Routes["Route handlers<br/>app/api/rooms/**<br/>zod-validated, one per action"]
+    Service["roomService<br/>authenticate → load → apply → save → view"]
+    Engine["Game engine, pure<br/>lib/game: applyAction, advanceIfExpired"]
+    View["toPlayerView(state, playerId, now)"]
+    Routes --> Service
+    Service --> Engine
+    Service --> View
+  end
+
+  subgraph Storage["RoomRepository"]
+    Redis[("Upstash Redis<br/>room:CODE → version + data<br/>6 h TTL")]
+    Memory[("In-memory<br/>tests and local dev")]
+  end
+
+  Client -- "HTTPS + Bearer token" --> Routes
+  Service -- "load / compare-and-set" --> Storage
+  View -- "{ ok: true, data: PlayerView }" --> Client
+```
+
+A vote, from tap to response. Every authenticated request, including the poll, follows the same path; the poll simply has no action to apply.
+
+```mermaid
+sequenceDiagram
+  participant P as Phone
+  participant R as vote route
+  participant S as roomService
+  participant DB as Redis
+  participant E as Engine
+
+  P->>R: POST /api/rooms/ABCD/vote { choice }<br/>Authorization: Bearer token
+  R->>R: check the room code, validate the body
+  R->>S: performAction(code, token, playerId → vote)
+  loop up to 8 attempts
+    S->>DB: load room (version n)
+    S->>S: hash the token, find whose seat it is
+    S->>E: applyAction(state, vote, { now, random })
+    Note over E: advances an expired phase first,<br/>then applies the vote
+    S->>DB: save version n + 1 only if still at n (Lua)
+    alt saved
+      DB-->>S: ok
+    else another request wrote first
+      DB-->>S: conflict, so reload and try again
+    end
+  end
+  S->>E: toPlayerView(state, playerId, now)
+  S-->>P: { ok: true, data: view }
+```
+
+### Project layout
+
+```
+lib/game/            The engine: pure TypeScript, no I/O
+  types.ts             Game state, actions, errors, and the per-player view types
+  constants.ts         Player limits, role limits, timer defaults and ranges, house-rule defaults
+  setup.ts             Recommended role counts, setup validation, balance hint
+  lobby.ts             Create, join, leave, settings, start, ready, host transfer, play again
+  roles.ts             Fisher–Yates deal with an injected random source
+  phases.ts            Entering each phase and setting its deadline
+  night.ts             Night actions, the mafia majority, resolving the night
+  day.ts               Ending the discussion, votes and their tally
+  win.ts               Win conditions
+  reducer.ts           applyAction and advanceIfExpired
+  view.ts              toPlayerView and knownRolesFor
+  helpers.ts           Small shared helpers
+  index.ts             The engine's public API
+lib/server/          Storage and the request pipeline
+  env.ts               Validated Upstash settings
+  repository.ts        RoomRepository interface and the room TTL
+  redisRepository.ts   Lua scripts for atomic create and compare-and-set
+  memoryRepository.ts  The same semantics in memory
+  storage.ts           Picks the repository
+  identity.ts          Room codes, player ids, tokens and their hashes
+  roomService.ts       authenticate → load → apply → save → view, with retries
+  errors.ts            Application errors
+  http.ts              Response envelope, error-to-status mapping, action-route factory
+lib/client/          Browser side
+  api.ts               Typed API client
+  transport.ts         RoomTransport and the polling implementation
+  session.ts           Per-tab seat storage
+  useRoom.ts           The hook every screen reads from
+  countdown.ts         Clock-offset countdown maths
+  roles.ts             Role labels and the publicly known roles
+app/api/rooms/       One thin route handler per action
+app/, components/    Home, lobby, role reveal, night, day and vote, game over
+```
+
+## How roles stay secret
+
+The server never sends the game state. Every response carries `toPlayerView(state, playerId, now)`, built for the player making the request, and these rules decide what goes into it.
+
+- **A leak is a type error.** The server's `Player` has a `role`; the `PublicPlayer` sent to phones declares `role?: never`, so passing one where the other is expected doesn't compile. Public players are built field by field, never by spreading a `Player`, and a test uses `@ts-expect-error` to keep it that way.
+- **One function decides who knows which roles.** `knownRolesFor` gives you your own role; the other mafia if you are mafia; roles announced on elimination, if the host turned reveals on; and everyone's role once the game is over. Dying doesn't reveal anything extra.
+- **Night secrets stay with their owners.** Mafia picks appear only in mafia views. A detective's results appear only in that detective's view. A doctor's protection is shown to that doctor and nobody else; when it stops a kill, the morning says who was saved but not by whom.
+- **You are your token, not your name.** Creating or joining a room returns a 256-bit random token. Redis keeps only its SHA-256 hash, beside the game state rather than in it, and compares it in constant time. The server works out who is asking from the token alone, so nobody can request another player's view.
+- **The screen doesn't give it away.** The player list is always on screen, so it shows only publicly announced roles, never your own or your fellow mafia's.
+
+`lib/game/view.test.ts` checks each rule against the engine, and `lib/server/api.test.ts` checks through the real route handlers that no response contains another player's role.
+
+## Design decisions
+
+- **A pure engine.** `applyAction(state, action, { now, random })` does no I/O and returns either a new state or a `{ code, message }` error. Injecting the clock and the random source makes timers and deals deterministic in tests; in production the random source is cryptographic.
+- **Nothing kept in server memory.** Vercel functions come and go, so every request loads the room from Redis and writes it back.
+- **Optimistic concurrency.** Each room is a Redis hash with a `version` and the JSON `data`. A Lua script saves only if the version hasn't moved; if it has, the service reloads and applies the action again, up to 8 times before answering `CONFLICT`. Two players voting at once can't overwrite each other.
+- **Timers without background jobs.** Each phase stores its deadline. `advanceIfExpired` runs before every action and on every poll, so the first request after a deadline moves the game on, and a poll only writes when that happens. Views include `serverNow`, which phones use to correct their countdown for clock drift.
+- **Storage behind an interface.** Business logic talks to `RoomRepository`. Redis implements it in production; an in-memory version with the same compare-and-set rules runs the tests.
+- **A transport you can replace.** Screens depend on `RoomTransport`, not on polling, so moving to WebSockets means one new implementation and no changes to the screens or the engine.
+- **Thin, uniform routes.** One factory builds every action route from a zod schema and a mapping to an engine action. Every response uses the same envelope, `{ ok: true, data }` or `{ ok: false, error }`, sent with `Cache-Control: no-store`, and each error code maps to one HTTP status.
+- **Rooms clean up after themselves.** A room expires 6 hours after its last write, since every save refreshes the expiry, and is deleted as soon as its last player leaves.
