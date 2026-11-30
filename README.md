@@ -1,36 +1,204 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mafia
 
-## Getting Started
+A party game for one table and a phone each. One player opens a room, everyone else joins with a four-letter code, and the server deals the roles, runs every night and vote, and keeps the secrets to itself.
 
-First, run the development server:
+Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstash Redis · Vitest · Vercel
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Features
+
+### Setting up a table
+
+- **Short room codes.** Four letters without I or O, so they're easy to read out. Friends join with the code or a share link (the phone's share sheet, or the clipboard). A table holds 4 to 20 players, each with a unique nickname.
+- **The host picks the roles.** Mafia, Doctors (0–2) and Detectives (0–2); villagers fill the remaining seats. Until the host changes anything, the counts follow a recommendation that grows with the table, and "Reset to recommended" returns to it.
+- **No surprises at start.** The lobby lists every reason the game can't start yet, and the server checks the setup again when the host starts. A balance hint (Village-favoured, Balanced, Mafia-favoured) is advice only. If players join or leave after the host set the counts, the counts stay and the host is asked to review them.
+- **House rules.** Whether a doctor can protect themselves, whether they can protect the same player two nights running, whether roles are revealed on elimination, and how long each timer runs, or no timers at all.
+
+### Playing
+
+- **A role card nobody else can read.** Each player taps a face-down card to see their role and taps again to hide it; mafia see their partners on it. Later, a press-and-hold chip in the header shows it again.
+- **Night on everyone's phone.** Mafia, doctors and detectives act from their own screens. Mafia see each other's picks beside every target, detectives get their answer straight away, and everyone else sees "The town sleeps".
+- **Results as cards.** Each night and vote result is announced to the table, and the player it's about reads it in the second person ("You were saved", "You were voted out").
+- **Discussion, then a public vote.** Votes are visible while voting and can be changed until the vote closes.
+- **Dead players stay at the table.** They watch everything public but can't act, vote or learn any more roles.
+
+### Hosting
+
+- **Countdowns that agree.** Deadlines are kept on the server, and each phone corrects its countdown for clock drift.
+- **Move the game on.** The host can start the night, end it, end the discussion or close the vote at any time, with or without timers.
+- **Hand over the host's controls** to any other player, at any point in the game.
+- **Play again** with the same table and settings; roles are dealt afresh.
+
+### Staying connected
+
+- **Seats survive reloads.** Each tab keeps its own seat, so several players can share one browser, one tab each. Reloading or reconnecting puts you back in your seat.
+- **Eases off in the background.** Phones check for changes every 1.5 s, slow to every 5 s while the tab is in the background, and catch up as soon as it's back.
+- **Rooms tidy themselves away** 6 hours after their last change.
+
+## Rules
+
+### How a round goes
+
+| Phase | What happens | It ends when |
+| --- | --- | --- |
+| Lobby | Players join. The host sets the roles and house rules. | The host starts the game, with at least 4 players and a valid setup. |
+| Reveal | Roles are dealt at random. Each player looks at their card. | Everyone has tapped "I've seen my role", 60 s have passed, or the host presses "Start the night now". |
+| Night | Living mafia choose a target, doctors protect a player, detectives investigate one. | Every living mafia, doctor and detective has acted, the timer runs out, or the host presses "End the night". |
+| Discussion | The night's result is announced. The table talks it over. | The timer runs out, or the host presses "End discussion and vote now". |
+| Vote | Every living player votes for another living player, or skips. | Every living player has voted, the timer runs out, or the host presses "Close the vote". |
+| Game over | The winning team and everyone's role are shown. | The host presses "Play again with this table". |
+
+After the vote, the next night begins, until one side wins.
+
+### Details
+
+| Rule | Behaviour |
+| --- | --- |
+| Valid setup | At least 1 mafia, 0–2 doctors, 0–2 detectives, no more special roles than players, and mafia strictly outnumbered by everyone else. |
+| Recommended counts | One mafia per four players (at least one), one doctor and one detective. |
+| Mafia target | Only a strict majority of living mafia kills. A split, or no picks, and nobody dies. Mafia can't target mafia, and can change their pick until the night ends. |
+| Doctor | Any doctor protecting the target saves them. The morning names who was saved, never which doctor saved them; a protection nobody attacked isn't announced. |
+| Detective | One investigation per night, of anyone but themselves. Only that detective learns "Mafia" or "Not Mafia". |
+| Vote count | The single most-voted player is eliminated. A tie between leaders, a skip count at least as high as the leader's, or no votes at all eliminates nobody. |
+| Winning | Checked after every elimination. Village wins when no mafia are left; mafia win when living mafia are at least as many as everyone else alive. |
+| Host leaving | Leaving is only possible in the lobby. If the host leaves, the next player to have joined becomes host. |
+
+### House rules
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Doctor can protect themselves | On | |
+| Doctor can protect the same player two nights running | Off | |
+| Reveal roles on elimination | On | |
+| Timers | On | |
+| Night | 60 s | 15–300 s |
+| Discussion | 180 s | 15–900 s |
+| Vote | 60 s | 15–300 s |
+
+While timers are on, the reveal lasts up to 60 s; it isn't adjustable. With timers off, no phase has a deadline: the reveal, night and vote end once everyone has acted, and the host can move any phase on, which is the only way to end the discussion.
+
+## Architecture
+
+The game is three layers with one rule between them: only the server ever holds the whole game, and each phone only ever receives its own view of it.
+
+```mermaid
+flowchart TB
+  subgraph Phone["Each phone (browser tab)"]
+    Screens["Screens<br/>components/room"]
+    UseRoom["useRoom<br/>seat, stale responses, clock offset"]
+    Transport["RoomTransport<br/>polling: 1.5 s, 5 s in the background"]
+    Client["Typed API client<br/>lib/client/api.ts"]
+    Screens --> UseRoom
+    UseRoom --> Transport
+    UseRoom -- "actions" --> Client
+    Transport --> Client
+  end
+
+  subgraph Server["Vercel functions (stateless)"]
+    Routes["Route handlers<br/>app/api/rooms/**<br/>zod-validated, one per action"]
+    Service["roomService<br/>authenticate → load → apply → save → view"]
+    Engine["Game engine, pure<br/>lib/game: applyAction, advanceIfExpired"]
+    View["toPlayerView(state, playerId, now)"]
+    Routes --> Service
+    Service --> Engine
+    Service --> View
+  end
+
+  subgraph Storage["RoomRepository"]
+    Redis[("Upstash Redis<br/>room:CODE → version + data<br/>6 h TTL")]
+    Memory[("In-memory<br/>tests and local dev")]
+  end
+
+  Client -- "HTTPS + Bearer token" --> Routes
+  Service -- "load / compare-and-set" --> Storage
+  View -- "{ ok: true, data: PlayerView }" --> Client
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+A vote, from tap to response. Every authenticated request, including the poll, follows the same path; the poll simply has no action to apply.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```mermaid
+sequenceDiagram
+  participant P as Phone
+  participant R as vote route
+  participant S as roomService
+  participant DB as Redis
+  participant E as Engine
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+  P->>R: POST /api/rooms/ABCD/vote { choice }<br/>Authorization: Bearer token
+  R->>R: check the room code, validate the body
+  R->>S: performAction(code, token, playerId → vote)
+  loop up to 8 attempts
+    S->>DB: load room (version n)
+    S->>S: hash the token, find whose seat it is
+    S->>E: applyAction(state, vote, { now, random })
+    Note over E: advances an expired phase first,<br/>then applies the vote
+    S->>DB: save version n + 1 only if still at n (Lua)
+    alt saved
+      DB-->>S: ok
+    else another request wrote first
+      DB-->>S: conflict, so reload and try again
+    end
+  end
+  S->>E: toPlayerView(state, playerId, now)
+  S-->>P: { ok: true, data: view }
+```
 
-## Learn More
+### Project layout
 
-To learn more about Next.js, take a look at the following resources:
+```
+lib/game/            The engine: pure TypeScript, no I/O
+  types.ts             Game state, actions, errors, and the per-player view types
+  constants.ts         Player limits, role limits, timer defaults and ranges, house-rule defaults
+  setup.ts             Recommended role counts, setup validation, balance hint
+  lobby.ts             Create, join, leave, settings, start, ready, host transfer, play again
+  roles.ts             Fisher–Yates deal with an injected random source
+  phases.ts            Entering each phase and setting its deadline
+  night.ts             Night actions, the mafia majority, resolving the night
+  day.ts               Ending the discussion, votes and their tally
+  win.ts               Win conditions
+  reducer.ts           applyAction and advanceIfExpired
+  view.ts              toPlayerView and knownRolesFor
+  helpers.ts           Small shared helpers
+  index.ts             The engine's public API
+lib/server/          Storage and the request pipeline
+  env.ts               Validated Upstash settings
+  repository.ts        RoomRepository interface and the room TTL
+  redisRepository.ts   Lua scripts for atomic create and compare-and-set
+  memoryRepository.ts  The same semantics in memory
+  storage.ts           Picks the repository
+  identity.ts          Room codes, player ids, tokens and their hashes
+  roomService.ts       authenticate → load → apply → save → view, with retries
+  errors.ts            Application errors
+  http.ts              Response envelope, error-to-status mapping, action-route factory
+lib/client/          Browser side
+  api.ts               Typed API client
+  transport.ts         RoomTransport and the polling implementation
+  session.ts           Per-tab seat storage
+  useRoom.ts           The hook every screen reads from
+  countdown.ts         Clock-offset countdown maths
+  roles.ts             Role labels and the publicly known roles
+app/api/rooms/       One thin route handler per action
+app/, components/    Home, lobby, role reveal, night, day and vote, game over
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## How roles stay secret
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The server never sends the game state. Every response carries `toPlayerView(state, playerId, now)`, built for the player making the request, and these rules decide what goes into it.
 
-## Deploy on Vercel
+- **A leak is a type error.** The server's `Player` has a `role`; the `PublicPlayer` sent to phones declares `role?: never`, so passing one where the other is expected doesn't compile. Public players are built field by field, never by spreading a `Player`, and a test uses `@ts-expect-error` to keep it that way.
+- **One function decides who knows which roles.** `knownRolesFor` gives you your own role; the other mafia if you are mafia; roles announced on elimination, if the host turned reveals on; and everyone's role once the game is over. Dying doesn't reveal anything extra.
+- **Night secrets stay with their owners.** Mafia picks appear only in mafia views. A detective's results appear only in that detective's view. A doctor's protection is shown to that doctor and nobody else; when it stops a kill, the morning says who was saved but not by whom.
+- **You are your token, not your name.** Creating or joining a room returns a 256-bit random token. Redis keeps only its SHA-256 hash, beside the game state rather than in it, and compares it in constant time. The server works out who is asking from the token alone, so nobody can request another player's view.
+- **The screen doesn't give it away.** The player list is always on screen, so it shows only publicly announced roles, never your own or your fellow mafia's.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`lib/game/view.test.ts` checks each rule against the engine, and `lib/server/api.test.ts` checks through the real route handlers that no response contains another player's role.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Design decisions
+
+- **A pure engine.** `applyAction(state, action, { now, random })` does no I/O and returns either a new state or a `{ code, message }` error. Injecting the clock and the random source makes timers and deals deterministic in tests; in production the random source is cryptographic.
+- **Nothing kept in server memory.** Vercel functions come and go, so every request loads the room from Redis and writes it back.
+- **Optimistic concurrency.** Each room is a Redis hash with a `version` and the JSON `data`. A Lua script saves only if the version hasn't moved; if it has, the service reloads and applies the action again, up to 8 times before answering `CONFLICT`. Two players voting at once can't overwrite each other.
+- **Timers without background jobs.** Each phase stores its deadline. `advanceIfExpired` runs before every action and on every poll, so the first request after a deadline moves the game on, and a poll only writes when that happens. Views include `serverNow`, which phones use to correct their countdown for clock drift.
+- **Storage behind an interface.** Business logic talks to `RoomRepository`. Redis implements it in production; an in-memory version with the same compare-and-set rules runs the tests.
+- **A transport you can replace.** Screens depend on `RoomTransport`, not on polling, so moving to WebSockets means one new implementation and no changes to the screens or the engine.
+- **Thin, uniform routes.** One factory builds every action route from a zod schema and a mapping to an engine action. Every response uses the same envelope, `{ ok: true, data }` or `{ ok: false, error }`, sent with `Cache-Control: no-store`, and each error code maps to one HTTP status.
+- **Rooms clean up after themselves.** A room expires 6 hours after its last write, since every save refreshes the expiry, and is deleted as soon as its last player leaves.
