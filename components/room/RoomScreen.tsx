@@ -6,6 +6,7 @@ import type { PlayerView } from "@/lib/game/types";
 import { useRoom, type RoomHandle } from "@/lib/client/useRoom";
 import { Notice } from "@/components/ui/Notice";
 import { DayScreen } from "./DayScreen";
+import { GameOverScreen } from "./GameOverScreen";
 import { JoinRoomForm } from "./JoinRoomForm";
 import { LobbyScreen } from "./LobbyScreen";
 import { NightScreen } from "./NightScreen";
@@ -51,7 +52,7 @@ export function RoomScreen({ code }: { code: string }) {
           </Notice>
         )}
         <PhaseBody view={view} room={room} />
-        {view.phase !== "lobby" && <PlayerRoster view={view} />}
+        {view.phase !== "lobby" && view.phase !== "over" && <PlayerRoster view={view} />}
       </div>
     </Shell>
   );
@@ -68,8 +69,8 @@ function PhaseBody({ view, room }: { view: PlayerView; room: RoomHandle }) {
     case "day":
     case "vote":
       return <DayScreen view={view} room={room} />;
-    default:
-      return null;
+    case "over":
+      return <GameOverScreen view={view} />;
   }
 }
 
