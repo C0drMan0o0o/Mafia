@@ -24,6 +24,13 @@ export interface RoleCounts {
   detective: number;
 }
 
+/** Phase lengths in seconds. */
+export interface Durations {
+  night: number;
+  discussion: number;
+  vote: number;
+}
+
 export interface CustomRoleCounts {
   counts: RoleCounts;
   /** Player count at the moment the host set these numbers. */
@@ -36,6 +43,9 @@ export interface Settings {
   doctorCanSelfProtect: boolean;
   doctorCanRepeatProtect: boolean;
   revealRoleOnElimination: boolean;
+  /** When false, phases have no deadline: they end once everyone has acted, or when the host moves on. */
+  timersEnabled: boolean;
+  durations: Durations;
 }
 
 export interface Player {
@@ -115,6 +125,10 @@ export type GameAction =
   | { type: "ready"; playerId: PlayerId }
   | { type: "nightAction"; playerId: PlayerId; targetId: PlayerId }
   | { type: "endDiscussion"; playerId: PlayerId }
+  /** Host only: end the current phase now, as if its timer had run out. */
+  | { type: "advancePhase"; playerId: PlayerId }
+  | { type: "transferHost"; playerId: PlayerId; newHostId: PlayerId }
+  | { type: "playAgain"; playerId: PlayerId }
   | { type: "vote"; playerId: PlayerId; choice: VoteChoice };
 
 export interface SettingsPatch {
@@ -123,6 +137,9 @@ export interface SettingsPatch {
   doctorCanSelfProtect?: boolean;
   doctorCanRepeatProtect?: boolean;
   revealRoleOnElimination?: boolean;
+  timersEnabled?: boolean;
+  /** Seconds; only the lengths given change. */
+  durations?: Partial<Durations>;
 }
 
 export type GameErrorCode =
@@ -194,6 +211,8 @@ export interface PlayerView {
   code: string;
   phase: Phase;
   phaseEndsAt: number | null;
+  /** The server's clock (epoch ms) when this view was built. */
+  serverNow: number;
   round: number;
   me: { id: PlayerId; name: string; role: Role | null; alive: boolean; isHost: boolean };
   players: PublicPlayer[];

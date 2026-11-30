@@ -1,11 +1,14 @@
 "use client";
 
 import type { PlayerView, PublicPlayer, Team } from "@/lib/game/types";
+import { api } from "@/lib/client/api";
 import { ROLE_INFO } from "@/lib/client/roles";
+import type { RoomHandle } from "@/lib/client/useRoom";
+import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
 
-type Props = { view: PlayerView };
+type Props = { view: PlayerView; room: RoomHandle };
 
 interface TeamStyle {
   headline: string;
@@ -35,7 +38,7 @@ const TEAM_STYLE: Record<Team, TeamStyle> = {
   },
 };
 
-export function GameOverScreen({ view }: Props) {
+export function GameOverScreen({ view, room }: Props) {
   const winner = view.winner;
   if (!winner) return null;
 
@@ -49,10 +52,28 @@ export function GameOverScreen({ view }: Props) {
     <div className="space-y-5">
       <ResultCard view={view} winner={winner} winners={winners} didIWin={didIWin} />
       {lastEvent && <Announcement event={lastEvent} view={view} />}
+      <PlayAgain view={view} room={room} />
 
       <TeamList view={view} team={winner} players={winners} isWinner />
       <TeamList view={view} team={winner === "mafia" ? "village" : "mafia"} players={losers} isWinner={false} />
     </div>
+  );
+}
+
+/** The host deals a new game for the same table; everyone else waits for them. */
+function PlayAgain({ view, room }: Props) {
+  if (!view.me.isHost) {
+    return <p className="py-2 text-center font-display text-lg italic text-parchment">Waiting for the host to deal again…</p>;
+  }
+  return (
+    <Button
+      block
+      variant="brass"
+      isLoading={room.isPending}
+      onClick={() => room.perform((token) => api.playAgain(view.code, token))}
+    >
+      Play again with this table
+    </Button>
   );
 }
 

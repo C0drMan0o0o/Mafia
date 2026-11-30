@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { act, lobbyWith, nightWith } from "./test-utils";
+import { act, lobbyWith, nightWith, T0 } from "./test-utils";
 import type { GameEvent, GameState, Player, PlayerView, PublicPlayer, Role } from "./types";
 import { toPlayerView } from "./view";
 
@@ -24,7 +24,7 @@ function withEliminations(state: GameState, events: GameEvent[]): GameState {
 describe("toPlayerView role secrecy", () => {
   it("public players never carry a role field", () => {
     for (const p of game().players) {
-      expect(playersWithRoleField(toPlayerView(game(), p.id))).toEqual([]);
+      expect(playersWithRoleField(toPlayerView(game(), p.id, T0))).toEqual([]);
     }
   });
 
@@ -36,27 +36,27 @@ describe("toPlayerView role secrecy", () => {
   });
 
   it("tells each player their own role and whether they host", () => {
-    expect(toPlayerView(game(), "p1").me).toEqual({
+    expect(toPlayerView(game(), "p1", T0).me).toEqual({
       id: "p1",
       name: "Player 1",
       role: "mafia",
       alive: true,
       isHost: true,
     });
-    expect(toPlayerView(game(), "p5").me.isHost).toBe(false);
+    expect(toPlayerView(game(), "p5", T0).me.isHost).toBe(false);
   });
 
   it("a villager knows only their own role", () => {
-    expect(toPlayerView(game(), "p5").knownRoles).toEqual({ p5: "villager" });
+    expect(toPlayerView(game(), "p5", T0).knownRoles).toEqual({ p5: "villager" });
   });
 
   it("the doctor and detective know only their own role", () => {
-    expect(toPlayerView(game(), "p3").knownRoles).toEqual({ p3: "doctor" });
-    expect(toPlayerView(game(), "p4").knownRoles).toEqual({ p4: "detective" });
+    expect(toPlayerView(game(), "p3", T0).knownRoles).toEqual({ p3: "doctor" });
+    expect(toPlayerView(game(), "p4", T0).knownRoles).toEqual({ p4: "detective" });
   });
 
   it("mafia know who the other mafia are, and nothing else", () => {
-    expect(toPlayerView(game(), "p1").knownRoles).toEqual({ p1: "mafia", p2: "mafia" });
+    expect(toPlayerView(game(), "p1", T0).knownRoles).toEqual({ p1: "mafia", p2: "mafia" });
   });
 
   it("revealed eliminations become known to everyone", () => {
@@ -64,21 +64,21 @@ describe("toPlayerView role secrecy", () => {
       { kind: "nightResult", round: 1, killedId: "p5", savedId: null, revealedRole: "villager" },
       { kind: "voteResult", round: 1, outcome: "eliminated", eliminatedId: "p2", revealedRole: "mafia" },
     ]);
-    expect(toPlayerView(state, "p6").knownRoles).toEqual({ p6: "villager", p5: "villager", p2: "mafia" });
+    expect(toPlayerView(state, "p6", T0).knownRoles).toEqual({ p6: "villager", p5: "villager", p2: "mafia" });
   });
 
   it("hidden eliminations stay secret", () => {
     const state = withEliminations(game(), [
       { kind: "voteResult", round: 1, outcome: "eliminated", eliminatedId: "p2", revealedRole: null },
     ]);
-    expect(toPlayerView(state, "p6").knownRoles).toEqual({ p6: "villager" });
+    expect(toPlayerView(state, "p6", T0).knownRoles).toEqual({ p6: "villager" });
   });
 
   it("dead players still cannot see secret roles", () => {
     const state = withEliminations(game(), [
       { kind: "nightResult", round: 1, killedId: "p5", savedId: null, revealedRole: null },
     ]);
-    expect(toPlayerView(state, "p5").knownRoles).toEqual({ p5: "villager" });
+    expect(toPlayerView(state, "p5", T0).knownRoles).toEqual({ p5: "villager" });
   });
 
   it("detective results are visible only to the detective who investigated", () => {
@@ -86,35 +86,35 @@ describe("toPlayerView role secrecy", () => {
       ...game(),
       investigations: [{ detectiveId: "p4", targetId: "p1", round: 1, isMafia: true }],
     };
-    expect(toPlayerView(state, "p4").investigations).toEqual([{ targetId: "p1", round: 1, isMafia: true }]);
+    expect(toPlayerView(state, "p4", T0).investigations).toEqual([{ targetId: "p1", round: 1, isMafia: true }]);
     for (const id of ["p1", "p2", "p3", "p5"]) {
-      expect(toPlayerView(state, id).investigations).toEqual([]);
+      expect(toPlayerView(state, id, T0).investigations).toEqual([]);
     }
   });
 
   it("everyone's role is shown once the game is over", () => {
     const over: GameState = { ...game(), phase: "over", winner: "mafia" };
-    const known = toPlayerView(over, "p5").knownRoles;
+    const known = toPlayerView(over, "p5", T0).knownRoles;
     expect(Object.keys(known)).toHaveLength(ROLES.length);
     expect(known.p1).toBe("mafia");
   });
 
   it("throws for a viewer who is not in the room", () => {
-    expect(() => toPlayerView(game(), "stranger")).toThrow();
+    expect(() => toPlayerView(game(), "stranger", T0)).toThrow();
   });
 });
 
 describe("reveal view", () => {
   it("shows who is ready only while roles are being revealed", () => {
     const revealing = act(act(lobbyWith(5), { type: "start", playerId: "p1" }), { type: "ready", playerId: "p2" });
-    expect(toPlayerView(revealing, "p1").readyIds).toEqual(["p2"]);
-    expect(toPlayerView(lobbyWith(5), "p1").readyIds).toEqual([]);
+    expect(toPlayerView(revealing, "p1", T0).readyIds).toEqual(["p2"]);
+    expect(toPlayerView(lobbyWith(5), "p1", T0).readyIds).toEqual([]);
   });
 });
 
 describe("lobby view", () => {
   it("shows role counts, villagers, balance and whether the game can start", () => {
-    expect(toPlayerView(lobbyWith(8), "p2").lobby).toEqual({
+    expect(toPlayerView(lobbyWith(8), "p2", T0).lobby).toEqual({
       roleCounts: { mafia: 2, doctor: 1, detective: 1 },
       villagers: 4,
       isCustom: false,
@@ -126,14 +126,14 @@ describe("lobby view", () => {
   });
 
   it("explains why the game cannot start yet", () => {
-    const lobby = toPlayerView(lobbyWith(3), "p1").lobby;
+    const lobby = toPlayerView(lobbyWith(3), "p1", T0).lobby;
     expect(lobby?.canStart).toBe(false);
     expect(lobby?.issues).toContain("Need at least 4 players (currently 3).");
   });
 
   it("follows the recommendation as players join while counts are not custom", () => {
-    expect(toPlayerView(lobbyWith(7), "p1").lobby?.roleCounts.mafia).toBe(1);
-    expect(toPlayerView(lobbyWith(8), "p1").lobby?.roleCounts.mafia).toBe(2);
+    expect(toPlayerView(lobbyWith(7), "p1", T0).lobby?.roleCounts.mafia).toBe(1);
+    expect(toPlayerView(lobbyWith(8), "p1", T0).lobby?.roleCounts.mafia).toBe(2);
   });
 
   it("keeps custom counts when players leave, and warns the host", () => {
@@ -144,7 +144,7 @@ describe("lobby view", () => {
     });
     state = act(state, { type: "leave", playerId: "p7" });
 
-    const lobby = toPlayerView(state, "p1").lobby;
+    const lobby = toPlayerView(state, "p1", T0).lobby;
     expect(lobby?.roleCounts.mafia).toBe(3);
     expect(lobby?.isCustom).toBe(true);
     expect(lobby?.warnings).toEqual([
@@ -155,7 +155,7 @@ describe("lobby view", () => {
   });
 
   it("is only sent in the lobby", () => {
-    expect(toPlayerView(game(), "p1").lobby).toBeNull();
+    expect(toPlayerView(game(), "p1", T0).lobby).toBeNull();
   });
 });
 
@@ -164,13 +164,13 @@ describe("night view", () => {
     act(state, { type: "nightAction", playerId, targetId });
 
   it("tells each role what they can do, and villagers that they sleep", () => {
-    expect(toPlayerView(game(), "p1").night).toEqual({
+    expect(toPlayerView(game(), "p1", T0).night).toEqual({
       myRole: "mafia",
       myTargetId: null,
       validTargetIds: ["p3", "p4", "p5", "p6", "p7", "p8"],
       mafiaVotes: {},
     });
-    expect(toPlayerView(game(), "p5").night).toEqual({
+    expect(toPlayerView(game(), "p5", T0).night).toEqual({
       myRole: null,
       myTargetId: null,
       validTargetIds: [],
@@ -180,17 +180,17 @@ describe("night view", () => {
 
   it("mafia night picks are visible only to mafia", () => {
     const state = night(game(), "p1", "p5");
-    expect(toPlayerView(state, "p2").night?.mafiaVotes).toEqual({ p1: "p5" });
+    expect(toPlayerView(state, "p2", T0).night?.mafiaVotes).toEqual({ p1: "p5" });
     for (const id of ["p3", "p4", "p5", "p6"]) {
-      expect(toPlayerView(state, id).night?.mafiaVotes).toBeNull();
-      expect(JSON.stringify(toPlayerView(state, id))).not.toContain('"mafiaVotes":{');
+      expect(toPlayerView(state, id, T0).night?.mafiaVotes).toBeNull();
+      expect(JSON.stringify(toPlayerView(state, id, T0))).not.toContain('"mafiaVotes":{');
     }
   });
 
   it("doctor protections are never in anyone else's view", () => {
     const state = night(game(), "p3", "p6");
     for (const p of state.players) {
-      const v = toPlayerView(state, p.id);
+      const v = toPlayerView(state, p.id, T0);
       expect(JSON.stringify(v)).not.toContain("protections");
       expect(v.night?.myTargetId).toBe(p.id === "p3" ? "p6" : null);
     }
@@ -198,18 +198,18 @@ describe("night view", () => {
 
   it("shows a detective tonight's investigation as their current target", () => {
     const state = night(game(), "p4", "p1");
-    expect(toPlayerView(state, "p4").night?.myTargetId).toBe("p1");
+    expect(toPlayerView(state, "p4", T0).night?.myTargetId).toBe("p1");
   });
 
   it("dead players sleep", () => {
     const state = withEliminations(game(), [
       { kind: "nightResult", round: 1, killedId: "p3", savedId: null, revealedRole: null },
     ]);
-    expect(toPlayerView(state, "p3").night?.myRole).toBeNull();
+    expect(toPlayerView(state, "p3", T0).night?.myRole).toBeNull();
   });
 
   it("is only sent at night", () => {
-    expect(toPlayerView(lobbyWith(5), "p1").night).toBeNull();
+    expect(toPlayerView(lobbyWith(5), "p1", T0).night).toBeNull();
   });
 });
 
@@ -218,22 +218,22 @@ describe("vote view", () => {
 
   it("shows everyone the votes so far, your own vote and who you can vote for", () => {
     const state = act(voting(), { type: "vote", playerId: "p5", choice: "p1" });
-    expect(toPlayerView(state, "p6").vote).toEqual({
+    expect(toPlayerView(state, "p6", T0).vote).toEqual({
       votes: { p5: "p1" },
       myVote: null,
       validTargetIds: ["p1", "p2", "p3", "p4", "p5", "p7", "p8"],
     });
-    expect(toPlayerView(state, "p5").vote?.myVote).toBe("p1");
+    expect(toPlayerView(state, "p5", T0).vote?.myVote).toBe("p1");
   });
 
   it("gives dead players nobody to vote for", () => {
     const state = withEliminations(voting(), [
       { kind: "nightResult", round: 1, killedId: "p8", savedId: null, revealedRole: null },
     ]);
-    expect(toPlayerView(state, "p8").vote?.validTargetIds).toEqual([]);
+    expect(toPlayerView(state, "p8", T0).vote?.validTargetIds).toEqual([]);
   });
 
   it("is only sent during the vote", () => {
-    expect(toPlayerView(game(), "p1").vote).toBeNull();
+    expect(toPlayerView(game(), "p1", T0).vote).toBeNull();
   });
 });

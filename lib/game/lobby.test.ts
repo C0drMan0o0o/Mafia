@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, MAX_NAME_LENGTH } from "./constants";
 import { createGame, normalizeName } from "./lobby";
 import { applyAction } from "./reducer";
+import { toPlayerView } from "./view";
 import { act, ctx, errorCode, lobbyWith, T0, unwrap } from "./test-utils";
 import type { GameState, SettingsPatch } from "./types";
 
@@ -149,10 +150,138 @@ describe("settings", () => {
     expect(state.settings.customRoleCounts?.counts.mafia).toBe(2);
   });
 
+  it("turns timers off and on", () => {
+    const off = act(lobbyWith(5), updateSettings("p1", { timersEnabled: false }));
+    expect(off.settings.timersEnabled).toBe(false);
+    expect(act(off, updateSettings("p1", { timersEnabled: true })).settings.timersEnabled).toBe(true);
+  });
+
+  it("changes only the timer lengths given", () => {
+    const state = act(lobbyWith(5), updateSettings("p1", { durations: { discussion: 300 } }));
+    expect(state.settings.durations).toEqual({ ...DEFAULT_SETTINGS.durations, discussion: 300 });
+  });
+
+  it("accepts timer lengths at the edges of their ranges", () => {
+    const state = act(lobbyWith(5), updateSettings("p1", { durations: { night: 15, discussion: 900, vote: 300 } }));
+    expect(state.settings.durations).toEqual({ night: 15, discussion: 900, vote: 300 });
+  });
+
+  it("rejects timer lengths out of range, naming each one", () => {
+    const result = applyAction(lobbyWith(5), updateSettings("p1", { durations: { night: 14, vote: 301 } }), ctx());
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "INVALID_SETTINGS",
+        message: "Night timer must be between 15 and 300 seconds. Vote timer must be between 15 and 300 seconds.",
+      },
+    });
+  });
+
+  it("rejects timer lengths that aren't whole seconds", () => {
+    const result = applyAction(lobbyWith(5), updateSettings("p1", { durations: { discussion: 60.5 } }), ctx());
+    expect(errorCode(result)).toBe("INVALID_SETTINGS");
+  });
+
   it("resets to recommended counts with roleCounts: null", () => {
     const custom = act(lobbyWith(6), updateSettings("p1", { roleCounts: { mafia: 2, doctor: 0, detective: 0 } }));
     const state = act(custom, updateSettings("p1", { roleCounts: null }));
     expect(state.settings.customRoleCounts).toBeNull();
+  });
+});
+
+describe("playAgain", () => {
+  const again = (playerId = "p1") => ({ type: "playAgain", playerId }) as const;
+
+  /** A finished game: p1 (mafia) was voted out, so the village won. */
+  const finished = () => {
+    const lobby = act(lobbyWith(6), updateSettings("p1", { roleCounts: { mafia: 1, doctor: 2, detective: 0 }, timersEnabled: false }));
+    const begun = act(lobby, { type: "start", playerId: "p1" });
+    const over: GameState = {
+      ...begun,
+      phase: "over",
+      round: 2,
+      winner: "village",
+      players: begun.players.map((p, i) => ({ ...p, alive: i !== 0 })),
+      events: [{ kind: "voteResult", round: 2, outcome: "eliminated", eliminatedId: "p1", revealedRole: "mafia" }],
+      investigations: [{ detectiveId: "p2", targetId: "p1", round: 1, isMafia: true }],
+    };
+    return { lobby, over };
+  };
+
+  it("returns to the lobby with the same players, host and settings", () => {
+    const { lobby, over } = finished();
+    const next = act(over, again());
+    expect(next.phase).toBe("lobby");
+    expect(next.phaseEndsAt).toBeNull();
+    expect(next.players.map((p) => p.name)).toEqual(lobby.players.map((p) => p.name));
+    expect(next.hostId).toBe(over.hostId);
+    expect(next.settings).toEqual(lobby.settings);
+  });
+
+  it("clears roles, deaths and everything that happened in the last game", () => {
+    const next = act(finished().over, again());
+    expect(next.players.every((p) => p.role === null && p.alive)).toBe(true);
+    expect(next.round).toBe(0);
+    expect(next.events).toEqual([]);
+    expect(next.investigations).toEqual([]);
+    expect(next.winner).toBeNull();
+    expect(toPlayerView(next, "p2", T0).knownRoles).toEqual({});
+  });
+
+  it("deals roles again on the next start", () => {
+    const next = act(act(finished().over, again()), { type: "start", playerId: "p1" });
+    expect(next.phase).toBe("reveal");
+    expect(next.players.every((p) => p.role !== null)).toBe(true);
+  });
+
+  it("only the host can play again", () => {
+    expect(errorCode(applyAction(finished().over, again("p2"), ctx()))).toBe("NOT_HOST");
+  });
+
+  it("is only possible once the game is over", () => {
+    expect(errorCode(applyAction(lobbyWith(5), again(), ctx()))).toBe("WRONG_PHASE");
+    const begun = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    expect(errorCode(applyAction(begun, again(), ctx()))).toBe("WRONG_PHASE");
+  });
+});
+
+describe("transferHost", () => {
+  const transfer = (playerId: string, newHostId: string) => ({ type: "transferHost", playerId, newHostId }) as const;
+
+  it("hands host controls to another player", () => {
+    const state = act(lobbyWith(5), transfer("p1", "p3"));
+    expect(state.hostId).toBe("p3");
+    expect(toPlayerView(state, "p3", T0).me.isHost).toBe(true);
+    expect(toPlayerView(state, "p1", T0).me.isHost).toBe(false);
+  });
+
+  it("the old host loses host actions and the new host gains them", () => {
+    const state = act(lobbyWith(5), transfer("p1", "p2"));
+    expect(errorCode(applyAction(state, { type: "start", playerId: "p1" }, ctx()))).toBe("NOT_HOST");
+    expect(act(state, { type: "start", playerId: "p2" }).phase).toBe("reveal");
+  });
+
+  it("works mid-game without changing anyone's role or the phase", () => {
+    const begun = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    const next = act(begun, transfer("p1", "p4"));
+    expect(next.hostId).toBe("p4");
+    expect(next.players).toEqual(begun.players);
+    expect(next.phase).toBe(begun.phase);
+  });
+
+  it("can go to a dead player, who keeps only the host controls", () => {
+    const night = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    const withDead = { ...night, players: night.players.map((p) => (p.id === "p5" ? { ...p, alive: false } : p)) };
+    expect(act(withDead, transfer("p1", "p5")).hostId).toBe("p5");
+  });
+
+  it("only the host can pass it on", () => {
+    expect(errorCode(applyAction(lobbyWith(5), transfer("p2", "p3"), ctx()))).toBe("NOT_HOST");
+  });
+
+  it("rejects passing it to yourself or to someone not in the room", () => {
+    expect(errorCode(applyAction(lobbyWith(5), transfer("p1", "p1"), ctx()))).toBe("NOT_ALLOWED");
+    expect(errorCode(applyAction(lobbyWith(5), transfer("p1", "ghost"), ctx()))).toBe("INVALID_TARGET");
   });
 });
 

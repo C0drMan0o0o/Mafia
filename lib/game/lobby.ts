@@ -1,9 +1,9 @@
-import { DEFAULT_SETTINGS, MAX_NAME_LENGTH, MAX_PLAYERS } from "./constants";
+import { DEFAULT_SETTINGS, DURATION_LIMITS, MAX_NAME_LENGTH, MAX_PLAYERS } from "./constants";
 import { fail, findPlayer, ok } from "./helpers";
 import { enterNight, enterReveal } from "./phases";
 import { assignRoles } from "./roles";
 import { effectiveRoleCounts, roleCountRangeErrors, validateSetup } from "./setup";
-import type { GameResult, GameState, PlayerId, Settings, SettingsPatch } from "./types";
+import type { Durations, GameResult, GameState, PlayerId, Settings, SettingsPatch } from "./types";
 
 export function createGame(code: string, hostId: PlayerId, hostName: string): GameResult {
   const name = normalizeName(hostName);
@@ -47,9 +47,18 @@ export function leaveGame(state: GameState, playerId: PlayerId): GameResult {
   return ok({ ...state, players, hostId });
 }
 
+/** The host hands their controls to another player. Allowed in any phase; roles are untouched. */
+export function transferHost(state: GameState, playerId: PlayerId, newHostId: PlayerId): GameResult {
+  if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can pass on hosting.");
+  if (newHostId === playerId) return fail("NOT_ALLOWED", "You are already the host.");
+  if (!findPlayer(state, newHostId)) return fail("INVALID_TARGET", "That player isn't in this room.");
+  return ok({ ...state, hostId: newHostId });
+}
+
 /**
- * Host only, lobby only. Out-of-range counts are rejected here; checks that
- * depend on the player count run at start, since players may still come and go.
+ * Host only, lobby only. Out-of-range counts and timer lengths are rejected
+ * here; checks that depend on the player count run at start, since players
+ * may still come and go.
  */
 export function updateSettings(state: GameState, playerId: PlayerId, patch: SettingsPatch): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can change settings.");
@@ -59,12 +68,18 @@ export function updateSettings(state: GameState, playerId: PlayerId, patch: Sett
     const errors = roleCountRangeErrors(patch.roleCounts);
     if (errors.length > 0) return fail("INVALID_SETTINGS", errors.join(" "));
   }
+  if (patch.durations) {
+    const errors = durationRangeErrors(patch.durations);
+    if (errors.length > 0) return fail("INVALID_SETTINGS", errors.join(" "));
+  }
 
   const settings: Settings = {
     ...state.settings,
     doctorCanSelfProtect: patch.doctorCanSelfProtect ?? state.settings.doctorCanSelfProtect,
     doctorCanRepeatProtect: patch.doctorCanRepeatProtect ?? state.settings.doctorCanRepeatProtect,
     revealRoleOnElimination: patch.revealRoleOnElimination ?? state.settings.revealRoleOnElimination,
+    timersEnabled: patch.timersEnabled ?? state.settings.timersEnabled,
+    durations: { ...state.settings.durations, ...patch.durations },
     customRoleCounts:
       patch.roleCounts === undefined
         ? state.settings.customRoleCounts
@@ -75,8 +90,29 @@ export function updateSettings(state: GameState, playerId: PlayerId, patch: Sett
   return ok({ ...state, settings });
 }
 
+const DURATION_LABELS: Record<keyof Durations, string> = {
+  night: "Night",
+  discussion: "Discussion",
+  vote: "Vote",
+};
+
+/** One readable message per timer length that isn't a whole number of seconds in range. */
+function durationRangeErrors(durations: Partial<Durations>): string[] {
+  return (Object.keys(DURATION_LIMITS) as (keyof Durations)[]).flatMap((key) => {
+    const value = durations[key];
+    const { min, max } = DURATION_LIMITS[key];
+    if (value === undefined || (Number.isInteger(value) && value >= min && value <= max)) return [];
+    return [`${DURATION_LABELS[key]} timer must be between ${min} and ${max} seconds.`];
+  });
+}
+
 /** Re-validates on the server, deals roles and opens the role-reveal phase. */
-export function startGame(state: GameState, playerId: PlayerId, random: () => number): GameResult {
+export function startGame(
+  state: GameState,
+  playerId: PlayerId,
+  now: number,
+  random: () => number,
+): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start the game.");
   if (state.phase !== "lobby") return fail("GAME_STARTED", "The game has already started.");
   const counts = effectiveRoleCounts(state);
@@ -87,17 +123,29 @@ export function startGame(state: GameState, playerId: PlayerId, random: () => nu
     ...resetGameFields(state),
     players: assignRoles(state.players, counts, random),
   };
-  return ok(enterReveal(dealt));
+  return ok(enterReveal(dealt, now));
 }
 
 /** "I've seen my role." Night 1 starts once everyone is ready. */
-export function markReady(state: GameState, playerId: PlayerId): GameResult {
+export function markReady(state: GameState, playerId: PlayerId, now: number): GameResult {
   if (state.phase !== "reveal") return fail("WRONG_PHASE", "Roles are not being revealed.");
   if (!findPlayer(state, playerId)) return fail("NOT_IN_ROOM", "You are not in this room.");
   if (state.revealReady.includes(playerId)) return ok(state);
   const next = { ...state, revealReady: [...state.revealReady, playerId] };
   const everyoneReady = next.players.every((p) => next.revealReady.includes(p.id));
-  return ok(everyoneReady ? enterNight(next) : next);
+  return ok(everyoneReady ? enterNight(next, now) : next);
+}
+
+/** Host only, once the game is over: back to the lobby with the same players and settings. */
+export function playAgain(state: GameState, playerId: PlayerId): GameResult {
+  if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start a new game.");
+  if (state.phase !== "over") return fail("WRONG_PHASE", "The game is not over yet.");
+  return ok({
+    ...resetGameFields(state),
+    phase: "lobby",
+    phaseEndsAt: null,
+    players: state.players.map((p) => ({ ...p, role: null, alive: true })),
+  });
 }
 
 /** Clears everything from a previous game; players and settings stay. */

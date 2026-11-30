@@ -21,9 +21,10 @@ import type {
 
 /**
  * Builds exactly what one player may see. Everything a client receives goes
- * through here; the raw `GameState` never leaves the server.
+ * through here; the raw `GameState` never leaves the server. `now` is sent back
+ * as `serverNow` so clients can correct countdowns for their own clock.
  */
-export function toPlayerView(state: GameState, viewerId: PlayerId): PlayerView {
+export function toPlayerView(state: GameState, viewerId: PlayerId, now: number): PlayerView {
   const viewer = findPlayer(state, viewerId);
   if (!viewer) throw new Error(`Player ${viewerId} is not in room ${state.code}`);
 
@@ -31,6 +32,7 @@ export function toPlayerView(state: GameState, viewerId: PlayerId): PlayerView {
     code: state.code,
     phase: state.phase,
     phaseEndsAt: state.phaseEndsAt,
+    serverNow: now,
     round: state.round,
     me: {
       id: viewer.id,

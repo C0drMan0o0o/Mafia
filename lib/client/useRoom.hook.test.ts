@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { lobbyWith } from "@/lib/game/test-utils";
+import { lobbyWith, T0 } from "@/lib/game/test-utils";
 import type { PlayerView } from "@/lib/game/types";
 import { toPlayerView } from "@/lib/game/view";
 import { ApiError, api } from "./api";
@@ -13,9 +13,9 @@ const SEAT = { playerId: "p1", token: "tok-ann" };
 const SEAT_KEY = `mafia:seat:${CODE}`;
 
 /** Distinct views, so tests can tell which response the hook is showing. */
-const FIRST = toPlayerView(lobbyWith(4), "p1");
-const POLLED = toPlayerView(lobbyWith(5), "p1");
-const AFTER_ACTION = toPlayerView(lobbyWith(6), "p1");
+const FIRST = toPlayerView(lobbyWith(4), "p1", T0);
+const POLLED = toPlayerView(lobbyWith(5), "p1", T0);
+const AFTER_ACTION = toPlayerView(lobbyWith(6), "p1", T0);
 
 let getState: MockInstance<typeof api.getState>;
 
@@ -156,6 +156,31 @@ describe("connection problems", () => {
 
     pollNow();
     await waitFor(() => expect(result.current.connectionError).toBeNull());
+  });
+});
+
+describe("server clock", () => {
+  it("measures how far the server's clock is from this device's on each view", async () => {
+    const before = Date.now();
+    getState.mockResolvedValue({ ...FIRST, serverNow: before + 30_000 });
+
+    const { result } = await renderReady();
+
+    const offset = result.current.clockOffset;
+    expect(offset).toBeLessThanOrEqual(30_000);
+    expect(offset).toBeGreaterThan(30_000 - (Date.now() - before) - 1);
+  });
+
+  it("measures it again from the view an action returns", async () => {
+    const { result } = await renderReady();
+    const now = Date.now();
+
+    await act(async () => {
+      await result.current.perform(async () => ({ ...AFTER_ACTION, serverNow: now - 5_000 }));
+    });
+
+    expect(result.current.clockOffset).toBeLessThanOrEqual(-5_000);
+    expect(result.current.clockOffset).toBeGreaterThan(-5_000 - (Date.now() - now) - 1);
   });
 });
 

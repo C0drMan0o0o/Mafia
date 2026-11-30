@@ -36,11 +36,13 @@ export function lobbyWith(playerCount: number): GameState {
  */
 export function nightWith(roles: Role[], settings: Partial<Settings> = {}): GameState {
   const lobby = lobbyWith(roles.length);
+  const merged = { ...lobby.settings, ...settings };
   return {
     ...lobby,
-    settings: { ...lobby.settings, ...settings },
+    settings: merged,
     players: lobby.players.map((p, i) => ({ ...p, role: roles[i], alive: true })),
     phase: "night",
+    phaseEndsAt: merged.timersEnabled ? T0 + merged.durations.night * 1000 : null,
     round: 1,
   };
 }

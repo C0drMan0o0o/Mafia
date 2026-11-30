@@ -1,29 +1,75 @@
-import { castVote, endDiscussion } from "./day";
-import { joinGame, leaveGame, markReady, startGame, updateSettings } from "./lobby";
-import { submitNightAction } from "./night";
-import type { GameAction, GameContext, GameResult, GameState } from "./types";
+import { castVote, endDiscussion, resolveVote } from "./day";
+import { fail, ok } from "./helpers";
+import { joinGame, leaveGame, markReady, playAgain, startGame, transferHost, updateSettings } from "./lobby";
+import { resolveNight, submitNightAction } from "./night";
+import { enterNight, enterVote } from "./phases";
+import type { GameAction, GameContext, GameResult, GameState, PlayerId } from "./types";
+
+/**
+ * Moves the game on if the current phase's deadline has passed. There are no
+ * background jobs on serverless, so whichever request arrives first after the
+ * deadline performs the transition.
+ */
+export function advanceIfExpired(state: GameState, now: number): GameState {
+  if (state.phaseEndsAt === null || now < state.phaseEndsAt) return state;
+  return endPhase(state, now);
+}
+
+/**
+ * Ends the current phase with whatever has been submitted so far: what a timer
+ * running out does, and what the host's "move on" button does.
+ */
+function endPhase(state: GameState, now: number): GameState {
+  switch (state.phase) {
+    case "reveal":
+      return enterNight(state, now);
+    case "night":
+      return resolveNight(state, now);
+    case "day":
+      return enterVote(state, now);
+    case "vote":
+      return resolveVote(state, now);
+    default:
+      return state;
+  }
+}
+
+/** Host only. Lets a game move on when someone never acts, with or without timers. */
+function advancePhase(state: GameState, playerId: PlayerId, now: number): GameResult {
+  if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can move the game on.");
+  if (state.phase === "lobby" || state.phase === "over") return fail("WRONG_PHASE", "There is no phase to end.");
+  return ok(endPhase(state, now));
+}
 
 /**
  * The engine's single entry point: `(state, action) => newState`. Pure.
  * Time and randomness come in through `ctx`, so every outcome is reproducible.
+ * An expired phase is moved on first, so a late action sees the phase it lands in.
  */
 export function applyAction(state: GameState, action: GameAction, ctx: GameContext): GameResult {
+  const current = advanceIfExpired(state, ctx.now);
   switch (action.type) {
     case "join":
-      return joinGame(state, action.playerId, action.name);
+      return joinGame(current, action.playerId, action.name);
     case "leave":
-      return leaveGame(state, action.playerId);
+      return leaveGame(current, action.playerId);
     case "updateSettings":
-      return updateSettings(state, action.playerId, action.patch);
+      return updateSettings(current, action.playerId, action.patch);
     case "start":
-      return startGame(state, action.playerId, ctx.random);
+      return startGame(current, action.playerId, ctx.now, ctx.random);
     case "ready":
-      return markReady(state, action.playerId);
+      return markReady(current, action.playerId, ctx.now);
     case "nightAction":
-      return submitNightAction(state, action.playerId, action.targetId);
+      return submitNightAction(current, action.playerId, action.targetId, ctx.now);
     case "endDiscussion":
-      return endDiscussion(state, action.playerId);
+      return endDiscussion(current, action.playerId, ctx.now);
+    case "advancePhase":
+      return advancePhase(current, action.playerId, ctx.now);
+    case "transferHost":
+      return transferHost(current, action.playerId, action.newHostId);
     case "vote":
-      return castVote(state, action.playerId, action.choice);
+      return castVote(current, action.playerId, action.choice, ctx.now);
+    case "playAgain":
+      return playAgain(current, action.playerId);
   }
 }

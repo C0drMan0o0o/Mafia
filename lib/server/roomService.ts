@@ -1,4 +1,5 @@
 import {
+  advanceIfExpired,
   applyAction,
   createGame,
   toPlayerView,
@@ -58,7 +59,7 @@ export async function createRoom(deps: ServiceDeps, name: string): Promise<Seat>
     const state = unwrap(createGame(code, playerId, name));
     const room: StoredRoom = { version: 1, state, tokenHashes: { [playerId]: hashToken(token) } };
     if (await deps.repo.create(room)) {
-      return { code, playerId, token, view: toPlayerView(state, playerId) };
+      return { code, playerId, token, view: toPlayerView(state, playerId, deps.now()) };
     }
   }
   throw new AppError("INTERNAL", "Could not allocate a room code. Please try again.");
@@ -72,12 +73,12 @@ export async function joinRoom(deps: ServiceDeps, code: string, name: string): P
     const tokenHashes = { ...current.tokenHashes, [playerId]: hashToken(token) };
     return { next: { ...current, state, tokenHashes }, playerId };
   });
-  return { code, playerId, token, view: toPlayerView(room.state, playerId) };
+  return { code, playerId, token, view: toPlayerView(room.state, playerId, deps.now()) };
 }
 
 /**
  * The shared pipeline for every authenticated action:
- * authenticate → load → apply → save → per-player view.
+ * authenticate → load → apply (after advancing an expired phase) → save → per-player view.
  */
 export async function performAction(
   deps: ServiceDeps,
@@ -90,7 +91,7 @@ export async function performAction(
     const state = unwrap(applyAction(current.state, buildAction(actorId), context(deps)));
     return { next: { ...current, state }, playerId: actorId };
   });
-  return toPlayerView(room.state, playerId);
+  return toPlayerView(room.state, playerId, deps.now());
 }
 
 /** Leaving drops the player's token too, and deletes the room once it is empty. */
@@ -106,13 +107,18 @@ export async function leaveRoom(deps: ServiceDeps, code: string, token: string):
   if (room.state.players.length === 0) await deps.repo.delete(code);
 }
 
-/** Polling endpoint: the same pipeline with no action, so it never writes. */
+/**
+ * Polling endpoint: the same pipeline with no action. It is also what usually
+ * moves a timed game on: the first poll after a deadline saves the next phase.
+ * Otherwise it never writes.
+ */
 export async function getView(deps: ServiceDeps, code: string, token: string): Promise<PlayerView> {
-  const { room, playerId } = await updateRoom(deps, code, (current) => ({
-    next: current,
-    playerId: authenticate(current, token),
-  }));
-  return toPlayerView(room.state, playerId);
+  const { room, playerId } = await updateRoom(deps, code, (current) => {
+    const viewerId = authenticate(current, token);
+    const state = advanceIfExpired(current.state, deps.now());
+    return { next: state === current.state ? current : { ...current, state }, playerId: viewerId };
+  });
+  return toPlayerView(room.state, playerId, deps.now());
 }
 
 interface RoomChange {

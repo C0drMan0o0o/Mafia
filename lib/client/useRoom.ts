@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PlayerView } from "@/lib/game/types";
 import { ApiError } from "./api";
+import { clockOffset as measureClockOffset } from "./countdown";
 import { clearSeat, parseSeat, pinSeat, readSeatRaw, subscribeToSession, type StoredSeat } from "./session";
 import { createPollingTransport } from "./transport";
 
@@ -14,6 +15,8 @@ export type RoomStatus = "loading" | "no-seat" | "ready" | "lost";
 export interface RoomHandle {
   status: RoomStatus;
   view: PlayerView | null;
+  /** Server clock minus this device's clock (ms), for countdowns. */
+  clockOffset: number;
   seat: StoredSeat | null;
   connectionError: string | null;
   lostReason: string | null;
@@ -58,6 +61,7 @@ export function useRoom(code: string): RoomHandle {
   const token = seat?.token ?? null;
 
   const [view, setView] = useState<PlayerView | null>(null);
+  const [clockOffset, setClockOffset] = useState(0);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -73,9 +77,10 @@ export function useRoom(code: string): RoomHandle {
   useEffect(() => {
     if (!transport) return;
     return transport.subscribe({
-      onView(next, { requestedAt }) {
+      onView(next, { requestedAt, receivedAt }) {
         if (isStale(requestedAt, lastActionAt.current)) return;
         setView(next);
+        setClockOffset(measureClockOffset(next.serverNow, receivedAt));
         setConnectionError(null);
       },
       onError(error) {
@@ -99,6 +104,7 @@ export function useRoom(code: string): RoomHandle {
         const next = await call(token);
         lastActionAt.current = Date.now();
         setView(next);
+        setClockOffset(measureClockOffset(next.serverNow, lastActionAt.current));
         return true;
       } catch (error: unknown) {
         setActionError(error instanceof ApiError ? error.message : "Something went wrong.");
@@ -116,6 +122,7 @@ export function useRoom(code: string): RoomHandle {
   return {
     status: roomStatus(rawSeat, seat, lostReason, view !== null),
     view,
+    clockOffset,
     seat,
     connectionError,
     lostReason,

@@ -6,6 +6,7 @@ import type { RoomHandle } from "@/lib/client/useRoom";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
+import { HostAdvance } from "./HostAdvance";
 import { CaseFile } from "./NightScreen";
 import { TargetList } from "./TargetList";
 
@@ -18,6 +19,9 @@ export function DayScreen({ view, room }: Props) {
     <div className="space-y-5">
       {lastNight && lastNight.round === view.round && <Announcement event={lastNight} view={view} />}
       {view.phase === "day" ? <Discussion view={view} room={room} /> : <Vote view={view} room={room} />}
+      {view.phase === "vote" && (
+        <HostAdvance view={view} room={room} label="Close the vote" hint="Counts the votes cast so far." />
+      )}
       <CaseFile view={view} />
     </div>
   );
@@ -27,7 +31,8 @@ function Discussion({ view, room }: Props) {
   return (
     <Panel eyebrow="Discussion" title="Who among you is lying?">
       <p className="text-parchment">
-        Talk it out. When the host ends the discussion, every living player votes to eliminate someone — or to skip.
+        Talk it out. When {view.phaseEndsAt === null ? "the host ends the discussion" : "time is up"}, every living
+        player votes to eliminate someone — or to skip.
       </p>
       {!view.me.alive && <p className="mt-3 text-sm text-ash">You are dead: listen, but say nothing.</p>}
       {view.me.isHost && (

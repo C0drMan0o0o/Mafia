@@ -7,6 +7,7 @@ import { useRoom, type RoomHandle } from "@/lib/client/useRoom";
 import { Notice } from "@/components/ui/Notice";
 import { DayScreen } from "./DayScreen";
 import { GameOverScreen } from "./GameOverScreen";
+import { HostTransfer } from "./HostTransfer";
 import { JoinRoomForm } from "./JoinRoomForm";
 import { LobbyScreen } from "./LobbyScreen";
 import { NightScreen } from "./NightScreen";
@@ -43,7 +44,7 @@ export function RoomScreen({ code }: { code: string }) {
 
   return (
     <Shell phase={view.phase}>
-      <PhaseHeader view={view} />
+      <PhaseHeader view={view} clockOffset={room.clockOffset} />
       <div className="space-y-5 pb-8">
         {room.connectionError && <Notice tone="warning">Reconnecting… {room.connectionError}</Notice>}
         {room.actionError && (
@@ -52,6 +53,7 @@ export function RoomScreen({ code }: { code: string }) {
           </Notice>
         )}
         <PhaseBody view={view} room={room} />
+        <HostTransfer view={view} room={room} />
         {view.phase !== "lobby" && view.phase !== "over" && <PlayerRoster view={view} />}
       </div>
     </Shell>
@@ -70,7 +72,7 @@ function PhaseBody({ view, room }: { view: PlayerView; room: RoomHandle }) {
     case "vote":
       return <DayScreen view={view} room={room} />;
     case "over":
-      return <GameOverScreen view={view} />;
+      return <GameOverScreen view={view} room={room} />;
   }
 }
 

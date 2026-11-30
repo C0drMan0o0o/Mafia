@@ -9,6 +9,9 @@ import { POST as start } from "@/app/api/rooms/[code]/start/route";
 import { POST as ready } from "@/app/api/rooms/[code]/ready/route";
 import { POST as act } from "@/app/api/rooms/[code]/act/route";
 import { POST as endDiscussion } from "@/app/api/rooms/[code]/end-discussion/route";
+import { POST as advance } from "@/app/api/rooms/[code]/advance/route";
+import { POST as transferHost } from "@/app/api/rooms/[code]/transfer-host/route";
+import { POST as playAgain } from "@/app/api/rooms/[code]/play-again/route";
 import { POST as vote } from "@/app/api/rooms/[code]/vote/route";
 
 /** Integration test of the real route handlers against the in-memory store. */
@@ -51,6 +54,23 @@ const poll = (code: string, token?: string) => getState(req(undefined, token, "G
 
 async function viewOf(code: string, token: string): Promise<PlayerView> {
   return (await read<PlayerView>(await poll(code, token))).body.data;
+}
+
+/** Plays a game through the routes until the town votes out the only mafia member. */
+async function finishedGame() {
+  const game = await setUpGame();
+  const { host, seats } = game;
+  await start(req({}, host.token), params(host.code));
+  await advance(req(undefined, host.token), params(host.code)); // reveal → night
+  await advance(req(undefined, host.token), params(host.code)); // night, nobody acted → day
+  await endDiscussion(req(undefined, host.token), params(host.code));
+  const views = await Promise.all(seats.map((s) => viewOf(host.code, s.token)));
+  const mafia = seats.find((_, i) => views[i].me.role === "mafia")!;
+  for (const seat of seats) {
+    const choice = seat === mafia ? "skip" : mafia.playerId;
+    await vote(req({ choice }, seat.token), params(host.code));
+  }
+  return game;
 }
 
 describe("API routes", () => {
@@ -120,8 +140,33 @@ describe("API routes", () => {
 
   it("rejects unknown settings fields (400)", async () => {
     const { host } = await setUpGame();
-    const res = await settings(req({ timersEnabled: false }, host.token, "PATCH"), params(host.code));
+    const res = await settings(req({ nightSeconds: 30 }, host.token, "PATCH"), params(host.code));
     expect(res.status).toBe(400);
+  });
+
+  it("lets the host turn timers off and change their lengths", async () => {
+    const { host } = await setUpGame();
+    const patch = { timersEnabled: false, durations: { discussion: 300 } };
+    const { status, body } = await read<PlayerView>(await settings(req(patch, host.token, "PATCH"), params(host.code)));
+    expect(status).toBe(200);
+    expect(body.data.settings.timersEnabled).toBe(false);
+    expect(body.data.settings.durations).toEqual({ night: 60, discussion: 300, vote: 60 });
+  });
+
+  it("rejects a timer length out of range (400)", async () => {
+    const { host } = await setUpGame();
+    const res = await settings(req({ durations: { vote: 5 } }, host.token, "PATCH"), params(host.code));
+    const { status, body } = await read<unknown>(res);
+    expect(status).toBe(400);
+    expect(body.error.code).toBe("INVALID_SETTINGS");
+  });
+
+  it("sends the server's clock with every view", async () => {
+    const before = Date.now();
+    const { host } = await setUpGame();
+    const view = await viewOf(host.code, host.token);
+    expect(view.serverNow).toBeGreaterThanOrEqual(before);
+    expect(view.serverNow).toBeLessThanOrEqual(Date.now());
   });
 
   it("rejects an invalid setup at start with a clear message (422)", async () => {
@@ -147,6 +192,84 @@ describe("API routes", () => {
       }
       expect(view.players.every((p) => !("role" in p))).toBe(true);
     }
+  });
+
+  it("lets the host end the reveal early with the advance route", async () => {
+    const { host } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+    const { status, body } = await read<PlayerView>(await advance(req(undefined, host.token), params(host.code)));
+    expect(status).toBe(200);
+    expect(body.data.phase).toBe("night");
+  });
+
+  it("only the host may use the advance route (403)", async () => {
+    const { host, guests } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+    const { status, body } = await read<unknown>(await advance(req(undefined, guests[0].token), params(host.code)));
+    expect(status).toBe(403);
+    expect(body.error.code).toBe("NOT_HOST");
+  });
+
+  it("has nothing to advance in the lobby (409)", async () => {
+    const { host } = await setUpGame();
+    const { status, body } = await read<unknown>(await advance(req(undefined, host.token), params(host.code)));
+    expect(status).toBe(409);
+    expect(body.error.code).toBe("WRONG_PHASE");
+  });
+
+  it("lets the host pass hosting to another player", async () => {
+    const { host, guests } = await setUpGame();
+    const res = await transferHost(req({ newHostId: guests[0].playerId }, host.token), params(host.code));
+    const { status, body } = await read<PlayerView>(res);
+    expect(status).toBe(200);
+    expect(body.data.me.isHost).toBe(false);
+    expect((await viewOf(host.code, guests[0].token)).me.isHost).toBe(true);
+  });
+
+  it("only the host may pass hosting on (403)", async () => {
+    const { host, guests } = await setUpGame();
+    const res = await transferHost(req({ newHostId: guests[1].playerId }, guests[0].token), params(host.code));
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects passing hosting to someone not in the room (400)", async () => {
+    const { host } = await setUpGame();
+    const { status, body } = await read<unknown>(await transferHost(req({ newHostId: "ghost" }, host.token), params(host.code)));
+    expect(status).toBe(400);
+    expect(body.error.code).toBe("INVALID_TARGET");
+  });
+
+  it("rejects a transfer without a player id (400)", async () => {
+    const { host } = await setUpGame();
+    const { status, body } = await read<unknown>(await transferHost(req({}, host.token), params(host.code)));
+    expect(status).toBe(400);
+    expect(body.error.code).toBe("BAD_REQUEST");
+  });
+
+  it("lets the host play again once the game is over", async () => {
+    const { host, guests } = await finishedGame();
+    expect((await viewOf(host.code, host.token)).phase).toBe("over");
+
+    const { status, body } = await read<PlayerView>(await playAgain(req(undefined, host.token), params(host.code)));
+    expect(status).toBe(200);
+    expect(body.data.phase).toBe("lobby");
+    expect(body.data.players).toHaveLength(6);
+    expect(body.data.players.every((p) => p.alive)).toBe(true);
+    expect(body.data.me.role).toBeNull();
+    expect((await viewOf(host.code, guests[0].token)).knownRoles).toEqual({});
+  });
+
+  it("only the host may play again (403)", async () => {
+    const { host, guests } = await finishedGame();
+    const res = await playAgain(req(undefined, guests[0].token), params(host.code));
+    expect(res.status).toBe(403);
+  });
+
+  it("can't play again before the game is over (409)", async () => {
+    const { host } = await setUpGame();
+    const { status, body } = await read<unknown>(await playAgain(req(undefined, host.token), params(host.code)));
+    expect(status).toBe(409);
+    expect(body.error.code).toBe("WRONG_PHASE");
   });
 
   it("rejects a night action during the reveal phase", async () => {

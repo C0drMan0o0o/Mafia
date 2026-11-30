@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { MIN_PLAYERS } from "@/lib/game/constants";
 import type { BalanceHint, PlayerView } from "@/lib/game/types";
 import { api, ApiError } from "@/lib/client/api";
+import { formatClock } from "@/lib/client/countdown";
 import { pluralRole } from "@/lib/client/roles";
 import { clearSeat } from "@/lib/client/session";
 import { isSeatLost, type RoomHandle } from "@/lib/client/useRoom";
@@ -166,6 +167,9 @@ function RulesSummary({ view }: { view: PlayerView }) {
       ? "Doctors may protect the same person twice in a row"
       : "No protecting the same person two nights running",
     s.revealRoleOnElimination ? "Roles are revealed on elimination" : "Roles stay hidden on elimination",
+    s.timersEnabled
+      ? `Timers: night ${formatClock(s.durations.night)} · discussion ${formatClock(s.durations.discussion)} · vote ${formatClock(s.durations.vote)}`
+      : "No timers: the host moves the game on",
   ];
   return (
     <Panel eyebrow="House rules">
