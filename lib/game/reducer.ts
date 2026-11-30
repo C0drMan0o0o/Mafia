@@ -1,8 +1,9 @@
 import { castVote, endDiscussion, resolveVote } from "./day";
+import { fail, ok } from "./helpers";
 import { joinGame, leaveGame, markReady, startGame, updateSettings } from "./lobby";
 import { resolveNight, submitNightAction } from "./night";
 import { enterNight, enterVote } from "./phases";
-import type { GameAction, GameContext, GameResult, GameState } from "./types";
+import type { GameAction, GameContext, GameResult, GameState, PlayerId } from "./types";
 
 /**
  * Moves the game on if the current phase's deadline has passed. There are no
@@ -14,7 +15,10 @@ export function advanceIfExpired(state: GameState, now: number): GameState {
   return endPhase(state, now);
 }
 
-/** Ends the current phase with whatever has been submitted so far. */
+/**
+ * Ends the current phase with whatever has been submitted so far: what a timer
+ * running out does, and what the host's "move on" button does.
+ */
 function endPhase(state: GameState, now: number): GameState {
   switch (state.phase) {
     case "reveal":
@@ -28,6 +32,13 @@ function endPhase(state: GameState, now: number): GameState {
     default:
       return state;
   }
+}
+
+/** Host only. Lets a game move on when someone never acts, with or without timers. */
+function advancePhase(state: GameState, playerId: PlayerId, now: number): GameResult {
+  if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can move the game on.");
+  if (state.phase === "lobby" || state.phase === "over") return fail("WRONG_PHASE", "There is no phase to end.");
+  return ok(endPhase(state, now));
 }
 
 /**
@@ -52,6 +63,8 @@ export function applyAction(state: GameState, action: GameAction, ctx: GameConte
       return submitNightAction(current, action.playerId, action.targetId, ctx.now);
     case "endDiscussion":
       return endDiscussion(current, action.playerId, ctx.now);
+    case "advancePhase":
+      return advancePhase(current, action.playerId, ctx.now);
     case "vote":
       return castVote(current, action.playerId, action.choice, ctx.now);
   }

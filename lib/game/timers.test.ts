@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_DURATIONS, REVEAL_SECONDS } from "./constants";
 import { advanceIfExpired, applyAction } from "./reducer";
 import { act, ctx, errorCode, lobbyWith, nightWith, T0 } from "./test-utils";
+import type { GameState } from "./types";
 
 const SECOND = 1000;
 const FIVE_PLAYERS = ["mafia", "doctor", "villager", "villager", "villager"] as const;
@@ -117,5 +118,55 @@ describe("timers turned off", () => {
     state = act(state, { type: "nightAction", playerId: "p2", targetId: "p2" });
     expect(state.phase).toBe("day");
     expect(state.phaseEndsAt).toBeNull();
+  });
+});
+
+describe("host moves the game on", () => {
+  const advance = (playerId = "p1") => ({ type: "advancePhase", playerId }) as const;
+  const untimedNight = () => nightWith([...FIVE_PLAYERS], { timersEnabled: false });
+
+  it("ends the reveal and starts the night", () => {
+    const started = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    const night = act(started, advance());
+    expect(night.phase).toBe("night");
+    expect(night.round).toBe(1);
+  });
+
+  it("ends the night with whatever was submitted", () => {
+    const state = act(untimedNight(), { type: "nightAction", playerId: "p1", targetId: "p3" });
+    const day = act(state, advance());
+    expect(day.phase).toBe("day");
+    expect(day.players.find((p) => p.id === "p3")?.alive).toBe(false);
+  });
+
+  it("ends the discussion and opens the vote", () => {
+    const day = act(untimedNight(), advance());
+    expect(act(day, advance()).phase).toBe("vote");
+  });
+
+  it("closes the vote with the votes cast so far", () => {
+    const vote: GameState = { ...untimedNight(), phase: "vote" };
+    const state = act(vote, { type: "vote", playerId: "p2", choice: "p1" });
+    const over = act(state, advance());
+    expect(over.phase).toBe("over");
+    expect(over.winner).toBe("village");
+  });
+
+  it("works before a running timer is up, starting the next phase's timer from now", () => {
+    const night = nightWith([...FIVE_PLAYERS]);
+    const early = T0 + 5 * SECOND;
+    const day = act(night, advance(), early);
+    expect(day.phase).toBe("day");
+    expect(day.phaseEndsAt).toBe(early + DEFAULT_DURATIONS.discussion * SECOND);
+  });
+
+  it("is host only", () => {
+    expect(errorCode(applyAction(untimedNight(), advance("p2"), ctx()))).toBe("NOT_HOST");
+  });
+
+  it("is not available in the lobby or after the game", () => {
+    expect(errorCode(applyAction(lobbyWith(5), advance(), ctx()))).toBe("WRONG_PHASE");
+    const over: GameState = { ...untimedNight(), phase: "over" };
+    expect(errorCode(applyAction(over, advance(), ctx()))).toBe("WRONG_PHASE");
   });
 });

@@ -125,6 +125,8 @@ export type GameAction =
   | { type: "ready"; playerId: PlayerId }
   | { type: "nightAction"; playerId: PlayerId; targetId: PlayerId }
   | { type: "endDiscussion"; playerId: PlayerId }
+  /** Host only: end the current phase now, as if its timer had run out. */
+  | { type: "advancePhase"; playerId: PlayerId }
   | { type: "vote"; playerId: PlayerId; choice: VoteChoice };
 
 export interface SettingsPatch {
