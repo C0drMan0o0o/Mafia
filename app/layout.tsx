@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
+import { MAX_PLAYERS, MIN_PLAYERS } from "@/lib/game/constants";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -16,7 +17,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Mafia — a party game for your phones",
+  title: `Mafia — a party game for ${MIN_PLAYERS}–${MAX_PLAYERS} players`,
   description: "Join a room on your own phone and find the mafia before they find you.",
 };
 
