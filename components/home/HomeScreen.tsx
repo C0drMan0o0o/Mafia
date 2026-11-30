@@ -17,7 +17,7 @@ export function HomeScreen() {
       <div aria-hidden className="atmosphere" />
 
       <header className="animate-rise pt-6">
-        <p className="text-[0.7rem] font-semibold uppercase tracking-[0.4em] text-ash">A party game for {MIN_PLAYERS}–{MAX_PLAYERS} phones</p>
+        <p className="text-[0.7rem] font-semibold uppercase tracking-[0.4em] text-ash">A party game for {MIN_PLAYERS}–{MAX_PLAYERS} players</p>
         <h1 className="mt-3 font-display text-[clamp(4.5rem,24vw,7rem)] leading-[0.85] italic text-bone [font-variant-ligatures:none]">
           Maf<span className="text-ember">i</span>a
         </h1>
