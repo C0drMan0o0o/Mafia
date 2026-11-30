@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nightWith } from "@/lib/game/test-utils";
+import { nightWith, T0 } from "@/lib/game/test-utils";
 import type { GameEvent, GameState, Role } from "@/lib/game/types";
 import { toPlayerView } from "@/lib/game/view";
 import { pluralRole, publicRoles, ROLE_INFO } from "./roles";
@@ -28,24 +28,24 @@ const votedOutP2: GameEvent = {
 
 describe("publicRoles", () => {
   it("shows nothing before anyone is eliminated", () => {
-    expect(publicRoles(toPlayerView(withEvents([]), "p3"))).toEqual({});
+    expect(publicRoles(toPlayerView(withEvents([]), "p3", T0))).toEqual({});
   });
 
   it("shows roles announced at night and at the vote", () => {
-    const view = toPlayerView(withEvents([killedP5, votedOutP2]), "p3");
+    const view = toPlayerView(withEvents([killedP5, votedOutP2]), "p3", T0);
 
     expect(publicRoles(view)).toEqual({ p5: "villager", p2: "mafia" });
   });
 
   it("never shows your own role, even though you know it", () => {
-    const view = toPlayerView(withEvents([]), "p3");
+    const view = toPlayerView(withEvents([]), "p3", T0);
 
     expect(view.me.role).toBe("doctor");
     expect(publicRoles(view)).not.toHaveProperty("p3");
   });
 
   it("never shows a mafia player their teammates", () => {
-    const view = toPlayerView(withEvents([]), "p1");
+    const view = toPlayerView(withEvents([]), "p1", T0);
 
     expect(view.knownRoles).toHaveProperty("p2", "mafia");
     expect(publicRoles(view)).toEqual({});
@@ -57,7 +57,7 @@ describe("publicRoles", () => {
       { ...votedOutP2, revealedRole: null },
     ];
 
-    expect(publicRoles(toPlayerView(withEvents(hidden), "p3"))).toEqual({});
+    expect(publicRoles(toPlayerView(withEvents(hidden), "p3", T0))).toEqual({});
   });
 
   it("skips nights where nobody died and votes that eliminated nobody", () => {
@@ -66,7 +66,7 @@ describe("publicRoles", () => {
       { kind: "voteResult", round: 1, outcome: "tie", eliminatedId: null, revealedRole: null },
     ];
 
-    expect(publicRoles(toPlayerView(withEvents(quiet), "p3"))).toEqual({});
+    expect(publicRoles(toPlayerView(withEvents(quiet), "p3", T0))).toEqual({});
   });
 });
 

@@ -209,6 +209,8 @@ export interface PlayerView {
   code: string;
   phase: Phase;
   phaseEndsAt: number | null;
+  /** The server's clock (epoch ms) when this view was built. */
+  serverNow: number;
   round: number;
   me: { id: PlayerId; name: string; role: Role | null; alive: boolean; isHost: boolean };
   players: PublicPlayer[];

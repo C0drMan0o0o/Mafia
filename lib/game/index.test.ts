@@ -47,7 +47,7 @@ describe("the public engine API", () => {
       { type: "nightAction", playerId: detective, targetId: mafia },
     );
     expect(state.phase).toBe("day");
-    expect(toPlayerView(state, detective).investigations).toEqual([{ targetId: mafia, round: 1, isMafia: true }]);
+    expect(toPlayerView(state, detective, ctx.now).investigations).toEqual([{ targetId: mafia, round: 1, isMafia: true }]);
 
     state = play(
       state,
@@ -58,6 +58,6 @@ describe("the public engine API", () => {
 
     expect(state.phase).toBe("over");
     expect(state.winner).toBe("village");
-    expect(Object.keys(toPlayerView(state, victim).knownRoles)).toHaveLength(5);
+    expect(Object.keys(toPlayerView(state, victim, ctx.now).knownRoles)).toHaveLength(5);
   });
 });

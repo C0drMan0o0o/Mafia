@@ -123,13 +123,41 @@ describe("authentication", () => {
 });
 
 describe("polling", () => {
-  it("does not write to the room", async () => {
+  const start = (playerId: string) => ({ type: "start", playerId }) as const;
+
+  it("does not write to the room before a deadline", async () => {
     const repo = new MemoryRoomRepository();
     const deps = testDeps(repo);
     const { host } = await fullLobby(deps);
+    await performAction(deps, host.code, host.token, start);
     const before = (await repo.load(host.code))?.version;
     await getView(deps, host.code, host.token);
     expect((await repo.load(host.code))?.version).toBe(before);
+  });
+
+  it("a poll after the deadline advances the phase and saves it once", async () => {
+    const repo = new MemoryRoomRepository();
+    let now = 1_000_000;
+    const deps: ServiceDeps = { ...testDeps(repo), now: () => now };
+    const { host, guests } = await fullLobby(deps);
+    const revealing = await performAction(deps, host.code, host.token, start);
+    const before = (await repo.load(host.code))!.version;
+
+    now = revealing.phaseEndsAt! + 1;
+    const view = await getView(deps, host.code, guests[0].token);
+    expect(view.phase).toBe("night");
+    expect((await repo.load(host.code))?.version).toBe(before + 1);
+
+    await getView(deps, host.code, host.token);
+    expect((await repo.load(host.code))?.version).toBe(before + 1);
+  });
+
+  it("sends the server's clock with every view", async () => {
+    let now = 1_000_000;
+    const deps: ServiceDeps = { ...testDeps(), now: () => now };
+    const { host } = await fullLobby(deps);
+    now = 1_234_567;
+    expect((await getView(deps, host.code, host.token)).serverNow).toBe(1_234_567);
   });
 });
 

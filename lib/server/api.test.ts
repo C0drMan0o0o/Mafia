@@ -120,8 +120,33 @@ describe("API routes", () => {
 
   it("rejects unknown settings fields (400)", async () => {
     const { host } = await setUpGame();
-    const res = await settings(req({ timersEnabled: false }, host.token, "PATCH"), params(host.code));
+    const res = await settings(req({ nightSeconds: 30 }, host.token, "PATCH"), params(host.code));
     expect(res.status).toBe(400);
+  });
+
+  it("lets the host turn timers off and change their lengths", async () => {
+    const { host } = await setUpGame();
+    const patch = { timersEnabled: false, durations: { discussion: 300 } };
+    const { status, body } = await read<PlayerView>(await settings(req(patch, host.token, "PATCH"), params(host.code)));
+    expect(status).toBe(200);
+    expect(body.data.settings.timersEnabled).toBe(false);
+    expect(body.data.settings.durations).toEqual({ night: 60, discussion: 300, vote: 60 });
+  });
+
+  it("rejects a timer length out of range (400)", async () => {
+    const { host } = await setUpGame();
+    const res = await settings(req({ durations: { vote: 5 } }, host.token, "PATCH"), params(host.code));
+    const { status, body } = await read<unknown>(res);
+    expect(status).toBe(400);
+    expect(body.error.code).toBe("INVALID_SETTINGS");
+  });
+
+  it("sends the server's clock with every view", async () => {
+    const before = Date.now();
+    const { host } = await setUpGame();
+    const view = await viewOf(host.code, host.token);
+    expect(view.serverNow).toBeGreaterThanOrEqual(before);
+    expect(view.serverNow).toBeLessThanOrEqual(Date.now());
   });
 
   it("rejects an invalid setup at start with a clear message (422)", async () => {

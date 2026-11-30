@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { lobbyWith } from "@/lib/game/test-utils";
+import { lobbyWith, T0 } from "@/lib/game/test-utils";
 import type { PlayerView } from "@/lib/game/types";
 import { toPlayerView } from "@/lib/game/view";
 import { ApiError, api } from "./api";
@@ -10,7 +10,7 @@ class FakeDocument extends EventTarget {
   visibilityState: DocumentVisibilityState = "visible";
 }
 
-const VIEW: PlayerView = toPlayerView(lobbyWith(4), "p1");
+const VIEW: PlayerView = toPlayerView(lobbyWith(4), "p1", T0);
 
 let doc: FakeDocument;
 let getState: MockInstance<typeof api.getState>;
