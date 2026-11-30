@@ -6,6 +6,7 @@ import { ROLE_INFO } from "@/lib/client/roles";
 import type { RoomHandle } from "@/lib/client/useRoom";
 import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
+import { HostAdvance } from "./HostAdvance";
 import { TargetList } from "./TargetList";
 
 type Props = { view: PlayerView; room: RoomHandle };
@@ -20,6 +21,12 @@ export function NightScreen({ view, room }: Props) {
     <div className="space-y-5">
       {lastVote && lastVote.round === view.round - 1 && <Announcement event={lastVote} view={view} />}
       <NightBody view={view} room={room} night={night} />
+      <HostAdvance
+        view={view}
+        room={room}
+        label="End the night"
+        hint="Anyone who hasn't acted yet loses their turn tonight."
+      />
     </div>
   );
 }

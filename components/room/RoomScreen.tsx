@@ -43,7 +43,7 @@ export function RoomScreen({ code }: { code: string }) {
 
   return (
     <Shell phase={view.phase}>
-      <PhaseHeader view={view} />
+      <PhaseHeader view={view} clockOffset={room.clockOffset} />
       <div className="space-y-5 pb-8">
         {room.connectionError && <Notice tone="warning">Reconnecting… {room.connectionError}</Notice>}
         {room.actionError && (

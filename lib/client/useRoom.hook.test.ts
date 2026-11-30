@@ -159,6 +159,31 @@ describe("connection problems", () => {
   });
 });
 
+describe("server clock", () => {
+  it("measures how far the server's clock is from this device's on each view", async () => {
+    const before = Date.now();
+    getState.mockResolvedValue({ ...FIRST, serverNow: before + 30_000 });
+
+    const { result } = await renderReady();
+
+    const offset = result.current.clockOffset;
+    expect(offset).toBeLessThanOrEqual(30_000);
+    expect(offset).toBeGreaterThan(30_000 - (Date.now() - before) - 1);
+  });
+
+  it("measures it again from the view an action returns", async () => {
+    const { result } = await renderReady();
+    const now = Date.now();
+
+    await act(async () => {
+      await result.current.perform(async () => ({ ...AFTER_ACTION, serverNow: now - 5_000 }));
+    });
+
+    expect(result.current.clockOffset).toBeLessThanOrEqual(-5_000);
+    expect(result.current.clockOffset).toBeGreaterThan(-5_000 - (Date.now() - now) - 1);
+  });
+});
+
 describe("perform", () => {
   it("shows the view the action returns", async () => {
     const { result } = await renderReady();

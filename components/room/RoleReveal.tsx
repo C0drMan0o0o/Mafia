@@ -6,6 +6,7 @@ import { api } from "@/lib/client/api";
 import { ROLE_INFO } from "@/lib/client/roles";
 import type { RoomHandle } from "@/lib/client/useRoom";
 import { Button } from "@/components/ui/Button";
+import { HostAdvance } from "./HostAdvance";
 
 type Props = { view: PlayerView; room: RoomHandle };
 
@@ -71,7 +72,17 @@ export function RoleReveal({ view, room }: Props) {
         </Button>
         <p className="text-center text-xs text-ash">
           {view.readyIds.length} of {view.players.length} ready · night falls when everyone is
+          {view.phaseEndsAt !== null && ", or when time is up"}
         </p>
+      </div>
+
+      <div className="w-full">
+        <HostAdvance
+          view={view}
+          room={room}
+          label="Start the night now"
+          hint="Anyone not ready yet can still hold the role chip to check their role."
+        />
       </div>
     </div>
   );
