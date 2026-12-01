@@ -140,6 +140,11 @@ describe("polling", () => {
     let now = 1_000_000;
     const deps: ServiceDeps = { ...testDeps(repo), now: () => now };
     const { host, guests } = await fullLobby(deps);
+    await performAction(deps, host.code, host.token, (playerId) => ({
+      type: "updateSettings",
+      playerId,
+      patch: { timersEnabled: true },
+    }));
     const revealing = await performAction(deps, host.code, host.token, start);
     const before = (await repo.load(host.code))!.version;
 

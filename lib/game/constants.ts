@@ -29,9 +29,9 @@ export const DEFAULT_DURATIONS: Durations = {
 export const DEFAULT_SETTINGS: Settings = {
   customRoleCounts: null,
   doctorCanSelfProtect: true,
-  doctorCanRepeatProtect: false,
+  doctorCanRepeatProtect: true,
   revealRoleOnElimination: true,
-  timersEnabled: true,
+  timersEnabled: false,
   durations: DEFAULT_DURATIONS,
 };
 
