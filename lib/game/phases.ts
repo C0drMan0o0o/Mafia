@@ -19,7 +19,7 @@ export function enterReveal(state: GameState, now: number): GameState {
     ...state,
     phase: "reveal",
     phaseEndsAt: deadline(state, now, REVEAL_SECONDS),
-    revealReady: [],
+    readyIds: [],
   };
 }
 
@@ -40,6 +40,7 @@ export function enterDay(state: GameState, now: number): GameState {
     phase: "day",
     phaseEndsAt: deadline(state, now, state.settings.durations.discussion),
     night: EMPTY_NIGHT,
+    readyIds: [],
   };
 }
 

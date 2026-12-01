@@ -21,6 +21,16 @@ export function endDiscussion(state: GameState, playerId: PlayerId, now: number)
   return ok(enterVote(state, now));
 }
 
+/** A living player is done talking. The vote opens once every living player is, without waiting for the host. */
+export function markReadyToVote(state: GameState, playerId: PlayerId, now: number): GameResult {
+  if (state.phase !== "day") return fail("WRONG_PHASE", "There is no discussion going on.");
+  if (!findPlayer(state, playerId)?.alive) return fail("NOT_ALLOWED", "Only living players take part in the discussion.");
+  if (state.readyIds.includes(playerId)) return ok(state);
+  const next = { ...state, readyIds: [...state.readyIds, playerId] };
+  const everyoneReady = livingPlayers(next).every((p) => next.readyIds.includes(p.id));
+  return ok(everyoneReady ? enterVote(next, now) : next);
+}
+
 export function validVoteTargets(state: GameState, voterId: PlayerId): PlayerId[] {
   if (!findPlayer(state, voterId)?.alive) return [];
   return livingPlayers(state)

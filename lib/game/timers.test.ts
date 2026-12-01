@@ -7,6 +7,9 @@ import type { GameState } from "./types";
 const SECOND = 1000;
 const FIVE_PLAYERS = ["mafia", "doctor", "villager", "villager", "villager"] as const;
 
+/** The host ends the night: the night timer alone never does while someone still has to act. */
+const hostEndsNight = (night: GameState, now: number) => act(night, { type: "advancePhase", playerId: "p1" }, now);
+
 describe("phase deadlines", () => {
   it("the reveal lasts a fixed time from the start", () => {
     const started = act(lobbyWith(5), { type: "start", playerId: "p1" });
@@ -15,7 +18,7 @@ describe("phase deadlines", () => {
 
   it("each later phase gets its own length from the settings", () => {
     const night = nightWith([...FIVE_PLAYERS]);
-    const day = advanceIfExpired(night, night.phaseEndsAt!);
+    const day = hostEndsNight(night, night.phaseEndsAt!);
     const vote = advanceIfExpired(day, day.phaseEndsAt!);
     expect(day.phaseEndsAt).toBe(night.phaseEndsAt! + DEFAULT_DURATIONS.discussion * SECOND);
     expect(vote.phaseEndsAt).toBe(day.phaseEndsAt! + DEFAULT_DURATIONS.vote * SECOND);
@@ -40,23 +43,34 @@ describe("deadline-driven transitions", () => {
     expect(night.phaseEndsAt).toBe(started.phaseEndsAt! + DEFAULT_DURATIONS.night * SECOND);
   });
 
-  it("night resolves with whatever was submitted when the timer runs out", () => {
-    const state = act(nightWith([...FIVE_PLAYERS]), { type: "nightAction", playerId: "p1", targetId: "p3" });
-    const day = advanceIfExpired(state, state.phaseEndsAt! + 1);
+  it("the night waits past its timer for every living mafia, doctor and detective", () => {
+    const night = nightWith(["mafia", "doctor", "detective", "villager", "villager", "villager"]);
+    let state = act(night, { type: "nightAction", playerId: "p1", targetId: "p4" });
+    state = act(state, { type: "nightAction", playerId: "p2", targetId: "p5" });
+    const late = state.phaseEndsAt! + 60 * SECOND;
+    expect(advanceIfExpired(state, late)).toBe(state);
+
+    const day = act(state, { type: "nightAction", playerId: "p3", targetId: "p1" }, late);
     expect(day.phase).toBe("day");
-    expect(day.players.find((p) => p.id === "p3")?.alive).toBe(false);
+    expect(day.players.find((p) => p.id === "p4")?.alive).toBe(false);
   });
 
-  it("a night with no mafia pick kills nobody", () => {
+  it("the night waits for a mafia member who hasn't picked, even when the others have", () => {
+    const night = nightWith(["mafia", "mafia", "villager", "villager", "villager", "villager", "villager"]);
+    const state = act(night, { type: "nightAction", playerId: "p1", targetId: "p3" });
+    expect(advanceIfExpired(state, Number.MAX_SAFE_INTEGER)).toBe(state);
+  });
+
+  it("a night the host ends with no mafia pick kills nobody", () => {
     const state = nightWith([...FIVE_PLAYERS]);
-    const day = advanceIfExpired(state, state.phaseEndsAt!);
+    const day = hostEndsNight(state, state.phaseEndsAt!);
     expect(day.phase).toBe("day");
     expect(day.players.every((p) => p.alive)).toBe(true);
   });
 
   it("day → vote → night as each timer runs out", () => {
     const night = nightWith([...FIVE_PLAYERS]);
-    const day = advanceIfExpired(night, night.phaseEndsAt!);
+    const day = hostEndsNight(night, night.phaseEndsAt!);
     const vote = advanceIfExpired(day, day.phaseEndsAt!);
     expect(vote.phase).toBe("vote");
     const nextNight = advanceIfExpired(vote, vote.phaseEndsAt!);
@@ -66,12 +80,10 @@ describe("deadline-driven transitions", () => {
   });
 
   it("an action arriving after the deadline sees the phase it lands in", () => {
-    const state = nightWith([...FIVE_PLAYERS]);
-    const late = applyAction(
-      state,
-      { type: "nightAction", playerId: "p1", targetId: "p3" },
-      ctx(state.phaseEndsAt! + 5),
-    );
+    const night = nightWith([...FIVE_PLAYERS]);
+    const day = hostEndsNight(night, T0);
+    const vote = advanceIfExpired(day, day.phaseEndsAt!);
+    const late = applyAction(vote, { type: "vote", playerId: "p2", choice: "p3" }, ctx(vote.phaseEndsAt! + 5));
     expect(errorCode(late)).toBe("WRONG_PHASE");
   });
 

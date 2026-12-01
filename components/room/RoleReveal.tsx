@@ -7,6 +7,7 @@ import { ROLE_INFO } from "@/lib/client/roles";
 import type { RoomHandle } from "@/lib/client/useRoom";
 import { Button } from "@/components/ui/Button";
 import { HostAdvance } from "./HostAdvance";
+import { notYet, WaitingOn } from "./WaitingOn";
 
 type Props = { view: PlayerView; room: RoomHandle };
 
@@ -74,6 +75,7 @@ export function RoleReveal({ view, room }: Props) {
           {view.readyIds.length} of {view.players.length} ready · night falls when everyone is
           {view.phaseEndsAt !== null && ", or when time is up"}
         </p>
+        <WaitingOn view={view} ids={notYet(view.players, view.readyIds)} className="text-center" />
       </div>
 
       <div className="w-full">

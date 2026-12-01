@@ -104,7 +104,8 @@ export interface GameState {
   round: number;
   night: NightState;
   votes: Record<PlayerId, VoteChoice>;
-  revealReady: PlayerId[];
+  /** Who pressed this phase's ready button: "I've seen my role" in the reveal, "Ready to vote" in the discussion. */
+  readyIds: PlayerId[];
   lastProtections: Record<PlayerId, Protection>;
   investigations: Investigation[];
   events: GameEvent[];
@@ -124,6 +125,7 @@ export type GameAction =
   | { type: "start"; playerId: PlayerId }
   | { type: "ready"; playerId: PlayerId }
   | { type: "nightAction"; playerId: PlayerId; targetId: PlayerId }
+  | { type: "readyToVote"; playerId: PlayerId }
   | { type: "endDiscussion"; playerId: PlayerId }
   /** Host only: end the current phase now, as if its timer had run out. */
   | { type: "advancePhase"; playerId: PlayerId }
@@ -199,6 +201,8 @@ export interface NightView {
   validTargetIds: PlayerId[];
   /** Mafia only: every living mafia member's current pick. */
   mafiaVotes: Record<PlayerId, PlayerId> | null;
+  /** How many living mafia, doctors and detectives still have to act. A count only: names would give their roles away. */
+  yetToAct: number;
 }
 
 export interface VoteView {

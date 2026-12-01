@@ -328,7 +328,7 @@ describe("start", () => {
     expect(roles.filter((r) => r === "detective")).toHaveLength(2);
     expect(roles.filter((r) => r === "villager")).toHaveLength(3);
     expect(state.phase).toBe("reveal");
-    expect(state.revealReady).toEqual([]);
+    expect(state.readyIds).toEqual([]);
   });
 
   it("uses the injected random source, so different seeds deal different roles", () => {
@@ -354,7 +354,7 @@ describe("reveal", () => {
 
   it("counts a player who taps ready twice only once", () => {
     const once = act(revealing(), { type: "ready", playerId: "p2" });
-    expect(act(once, { type: "ready", playerId: "p2" }).revealReady).toEqual(["p2"]);
+    expect(act(once, { type: "ready", playerId: "p2" }).readyIds).toEqual(["p2"]);
   });
 
   it("rejects a player who is not in the room", () => {

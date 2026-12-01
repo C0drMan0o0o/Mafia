@@ -1,7 +1,7 @@
-import { castVote, endDiscussion, resolveVote } from "./day";
+import { castVote, endDiscussion, markReadyToVote, resolveVote } from "./day";
 import { fail, ok } from "./helpers";
 import { joinGame, leaveGame, markReady, playAgain, startGame, transferHost, updateSettings } from "./lobby";
-import { resolveNight, submitNightAction } from "./night";
+import { isNightComplete, resolveNight, submitNightAction } from "./night";
 import { enterNight, enterVote } from "./phases";
 import type { GameAction, GameContext, GameResult, GameState, PlayerId } from "./types";
 
@@ -9,9 +9,13 @@ import type { GameAction, GameContext, GameResult, GameState, PlayerId } from ".
  * Moves the game on if the current phase's deadline has passed. There are no
  * background jobs on serverless, so whichever request arrives first after the
  * deadline performs the transition.
+ *
+ * The night is the exception: its timer only paces the table. The night waits
+ * for every living mafia, doctor and detective, or for the host to end it.
  */
 export function advanceIfExpired(state: GameState, now: number): GameState {
   if (state.phaseEndsAt === null || now < state.phaseEndsAt) return state;
+  if (state.phase === "night" && !isNightComplete(state)) return state;
   return endPhase(state, now);
 }
 
@@ -61,6 +65,8 @@ export function applyAction(state: GameState, action: GameAction, ctx: GameConte
       return markReady(current, action.playerId, ctx.now);
     case "nightAction":
       return submitNightAction(current, action.playerId, action.targetId, ctx.now);
+    case "readyToVote":
+      return markReadyToVote(current, action.playerId, ctx.now);
     case "endDiscussion":
       return endDiscussion(current, action.playerId, ctx.now);
     case "advancePhase":

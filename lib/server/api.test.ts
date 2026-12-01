@@ -8,6 +8,7 @@ import { PATCH as settings } from "@/app/api/rooms/[code]/settings/route";
 import { POST as start } from "@/app/api/rooms/[code]/start/route";
 import { POST as ready } from "@/app/api/rooms/[code]/ready/route";
 import { POST as act } from "@/app/api/rooms/[code]/act/route";
+import { POST as readyToVote } from "@/app/api/rooms/[code]/ready-to-vote/route";
 import { POST as endDiscussion } from "@/app/api/rooms/[code]/end-discussion/route";
 import { POST as advance } from "@/app/api/rooms/[code]/advance/route";
 import { POST as transferHost } from "@/app/api/rooms/[code]/transfer-host/route";
@@ -306,10 +307,14 @@ describe("API routes", () => {
       expect(view.players.every((p) => !("role" in p))).toBe(true);
     }
 
-    const opened = await read<PlayerView>(await endDiscussion(req(undefined, host.token), params(host.code)));
-    expect(opened.body.data.phase).toBe("vote");
-
     const voters = seats.filter((_, i) => dayViews[i].me.alive);
+    for (const voter of voters) {
+      const res = await readyToVote(req(undefined, voter.token), params(host.code));
+      expect(res.status).toBe(200);
+      phase = (await read<PlayerView>(res)).body.data.phase;
+    }
+    expect(phase).toBe("vote");
+
     for (const voter of voters) {
       const res = await vote(req({ choice: "skip" }, voter.token), params(host.code));
       expect(res.status).toBe(200);

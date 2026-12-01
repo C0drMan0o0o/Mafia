@@ -110,6 +110,13 @@ describe("reveal view", () => {
     expect(toPlayerView(revealing, "p1", T0).readyIds).toEqual(["p2"]);
     expect(toPlayerView(lobbyWith(5), "p1", T0).readyIds).toEqual([]);
   });
+
+  it("shows who is ready to vote during the discussion, and nobody once voting opens", () => {
+    const day: GameState = { ...game(), phase: "day", readyIds: [] };
+    const ready = act(day, { type: "readyToVote", playerId: "p6" });
+    expect(toPlayerView(ready, "p1", T0).readyIds).toEqual(["p6"]);
+    expect(toPlayerView({ ...ready, phase: "vote" }, "p1", T0).readyIds).toEqual([]);
+  });
 });
 
 describe("lobby view", () => {
@@ -169,13 +176,31 @@ describe("night view", () => {
       myTargetId: null,
       validTargetIds: ["p3", "p4", "p5", "p6", "p7", "p8"],
       mafiaVotes: {},
+      yetToAct: 4,
     });
     expect(toPlayerView(game(), "p5", T0).night).toEqual({
       myRole: null,
       myTargetId: null,
       validTargetIds: [],
       mafiaVotes: null,
+      yetToAct: 4,
     });
+  });
+
+  it("tells everyone how many still have to act, but never who", () => {
+    let state = night(game(), "p1", "p5");
+    state = night(state, "p4", "p1");
+    for (const p of state.players) {
+      expect(toPlayerView(state, p.id, T0).night?.yetToAct).toBe(2);
+    }
+  });
+
+  it("does not count dead night roles as still to act", () => {
+    const state: GameState = {
+      ...game(),
+      players: game().players.map((p) => (p.id === "p3" ? { ...p, alive: false } : p)),
+    };
+    expect(toPlayerView(state, "p5", T0).night?.yetToAct).toBe(3);
   });
 
   it("mafia night picks are visible only to mafia", () => {

@@ -21,6 +21,7 @@ export function NightScreen({ view, room }: Props) {
     <div className="space-y-5">
       {lastVote && lastVote.round === view.round - 1 && <Announcement event={lastVote} view={view} />}
       <NightBody view={view} room={room} night={night} />
+      <NightProgress yetToAct={night.yetToAct} />
       <HostAdvance
         view={view}
         room={room}
@@ -28,6 +29,17 @@ export function NightScreen({ view, room }: Props) {
         hint="Anyone who hasn't acted yet loses their turn tonight."
       />
     </div>
+  );
+}
+
+/** How many still have to act, never who: their names would give their roles away. */
+function NightProgress({ yetToAct }: { yetToAct: number }) {
+  if (yetToAct === 0) return null;
+  return (
+    <p className="text-center text-xs text-ash">
+      Waiting on <span className="text-parchment">{yetToAct === 1 ? "1 player" : `${yetToAct} players`}</span> to act.
+      Dawn breaks once everyone has.
+    </p>
   );
 }
 
