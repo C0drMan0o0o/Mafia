@@ -65,6 +65,24 @@ describe("request handling", () => {
     await expect(api.getState("ABCD", "tok")).rejects.toMatchObject({ code: "NETWORK", status: 0 });
   });
 
+  it("reports a request the Vercel firewall blocked as RATE_LIMITED with a readable message", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: "403", message: "Forbidden", id: "lhr1::abc" } }), {
+        status: 403,
+        headers: { "content-type": "application/json", "x-vercel-mitigated": "deny" },
+      }),
+    );
+
+    const error = await api.joinRoom("ABCD", "Ann").catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      code: "RATE_LIMITED",
+      message: "Too many tries from this network. Wait a minute, then try again.",
+      status: 403,
+    });
+  });
+
   it("reports a response that isn't JSON as INTERNAL", async () => {
     fetchMock.mockResolvedValueOnce(new Response("<html>Bad gateway</html>", { status: 502 }));
 

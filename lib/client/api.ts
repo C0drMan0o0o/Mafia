@@ -35,6 +35,11 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
   } catch {
     throw new ApiError("NETWORK", "Can't reach the server. Check your connection.", 0);
   }
+  // The Vercel Firewall rate-limits creating and joining rooms per IP. Its
+  // blocked responses carry this header instead of the app's envelope.
+  if (response.headers.has("x-vercel-mitigated")) {
+    throw new ApiError("RATE_LIMITED", "Too many tries from this network. Wait a minute, then try again.", response.status);
+  }
   const envelope = (await response.json().catch(() => null)) as Envelope<T> | null;
   if (!envelope) throw new ApiError("INTERNAL", "Unexpected response from the server.", response.status);
   if (!envelope.ok) throw new ApiError(envelope.error.code, envelope.error.message, response.status);
