@@ -7,17 +7,22 @@ import type { GameState } from "./types";
 const SECOND = 1000;
 const FIVE_PLAYERS = ["mafia", "doctor", "villager", "villager", "villager"] as const;
 
+/** Timers are off by default; these tests turn them on. */
+const timedLobby = () =>
+  act(lobbyWith(5), { type: "updateSettings", playerId: "p1", patch: { timersEnabled: true } });
+const timedNight = (roles: Parameters<typeof nightWith>[0]) => nightWith(roles, { timersEnabled: true });
+
 /** The host ends the night: the night timer alone never does while someone still has to act. */
 const hostEndsNight = (night: GameState, now: number) => act(night, { type: "advancePhase", playerId: "p1" }, now);
 
 describe("phase deadlines", () => {
   it("the reveal lasts a fixed time from the start", () => {
-    const started = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    const started = act(timedLobby(), { type: "start", playerId: "p1" });
     expect(started.phaseEndsAt).toBe(T0 + REVEAL_SECONDS * SECOND);
   });
 
   it("each later phase gets its own length from the settings", () => {
-    const night = nightWith([...FIVE_PLAYERS]);
+    const night = timedNight([...FIVE_PLAYERS]);
     const day = hostEndsNight(night, night.phaseEndsAt!);
     const vote = advanceIfExpired(day, day.phaseEndsAt!);
     expect(day.phaseEndsAt).toBe(night.phaseEndsAt! + DEFAULT_DURATIONS.discussion * SECOND);
@@ -31,12 +36,12 @@ describe("phase deadlines", () => {
 
 describe("deadline-driven transitions", () => {
   it("does nothing before the deadline", () => {
-    const state = nightWith([...FIVE_PLAYERS]);
+    const state = timedNight([...FIVE_PLAYERS]);
     expect(advanceIfExpired(state, state.phaseEndsAt! - 1)).toBe(state);
   });
 
   it("reveal → night when the reveal timer runs out", () => {
-    const started = act(lobbyWith(5), { type: "start", playerId: "p1" });
+    const started = act(timedLobby(), { type: "start", playerId: "p1" });
     const night = advanceIfExpired(started, started.phaseEndsAt!);
     expect(night.phase).toBe("night");
     expect(night.round).toBe(1);
@@ -44,7 +49,7 @@ describe("deadline-driven transitions", () => {
   });
 
   it("the night waits past its timer for every living mafia, doctor and detective", () => {
-    const night = nightWith(["mafia", "doctor", "detective", "villager", "villager", "villager"]);
+    const night = timedNight(["mafia", "doctor", "detective", "villager", "villager", "villager"]);
     let state = act(night, { type: "nightAction", playerId: "p1", targetId: "p4" });
     state = act(state, { type: "nightAction", playerId: "p2", targetId: "p5" });
     const late = state.phaseEndsAt! + 60 * SECOND;
@@ -56,20 +61,20 @@ describe("deadline-driven transitions", () => {
   });
 
   it("the night waits for a mafia member who hasn't picked, even when the others have", () => {
-    const night = nightWith(["mafia", "mafia", "villager", "villager", "villager", "villager", "villager"]);
+    const night = timedNight(["mafia", "mafia", "villager", "villager", "villager", "villager", "villager"]);
     const state = act(night, { type: "nightAction", playerId: "p1", targetId: "p3" });
     expect(advanceIfExpired(state, Number.MAX_SAFE_INTEGER)).toBe(state);
   });
 
   it("a night the host ends with no mafia pick kills nobody", () => {
-    const state = nightWith([...FIVE_PLAYERS]);
+    const state = timedNight([...FIVE_PLAYERS]);
     const day = hostEndsNight(state, state.phaseEndsAt!);
     expect(day.phase).toBe("day");
     expect(day.players.every((p) => p.alive)).toBe(true);
   });
 
   it("day → vote → night as each timer runs out", () => {
-    const night = nightWith([...FIVE_PLAYERS]);
+    const night = timedNight([...FIVE_PLAYERS]);
     const day = hostEndsNight(night, night.phaseEndsAt!);
     const vote = advanceIfExpired(day, day.phaseEndsAt!);
     expect(vote.phase).toBe("vote");
@@ -80,7 +85,7 @@ describe("deadline-driven transitions", () => {
   });
 
   it("an action arriving after the deadline sees the phase it lands in", () => {
-    const night = nightWith([...FIVE_PLAYERS]);
+    const night = timedNight([...FIVE_PLAYERS]);
     const day = hostEndsNight(night, T0);
     const vote = advanceIfExpired(day, day.phaseEndsAt!);
     const late = applyAction(vote, { type: "vote", playerId: "p2", choice: "p3" }, ctx(vote.phaseEndsAt! + 5));
@@ -91,7 +96,7 @@ describe("deadline-driven transitions", () => {
     const lobby = lobbyWith(5);
     expect(advanceIfExpired(lobby, Number.MAX_SAFE_INTEGER)).toBe(lobby);
 
-    const over = act(nightWith(["mafia", "villager", "villager"]), {
+    const over = act(timedNight(["mafia", "villager", "villager"]), {
       type: "nightAction",
       playerId: "p1",
       targetId: "p2",
@@ -106,8 +111,8 @@ describe("timers turned off", () => {
   const untimedLobby = () =>
     act(lobbyWith(5), { type: "updateSettings", playerId: "p1", patch: { timersEnabled: false } });
 
-  it("are on by default", () => {
-    expect(lobbyWith(5).settings.timersEnabled).toBe(true);
+  it("are off by default", () => {
+    expect(lobbyWith(5).settings.timersEnabled).toBe(false);
   });
 
   it("give no phase a deadline", () => {
@@ -165,7 +170,7 @@ describe("host moves the game on", () => {
   });
 
   it("works before a running timer is up, starting the next phase's timer from now", () => {
-    const night = nightWith([...FIVE_PLAYERS]);
+    const night = timedNight([...FIVE_PLAYERS]);
     const early = T0 + 5 * SECOND;
     const day = act(night, advance(), early);
     expect(day.phase).toBe("day");

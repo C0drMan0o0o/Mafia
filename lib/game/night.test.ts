@@ -104,14 +104,19 @@ describe("doctor", () => {
     expect(nightError(withDoctor({ doctorCanSelfProtect: false }), "p2", "p2")).toBe("INVALID_TARGET");
   });
 
-  it("cannot protect the same player two nights in a row by default", () => {
+  it("may protect the same player two nights in a row by default", () => {
     const state = nextNight(withDoctor(), 2, "p2", "p4");
+    expect(night(state, "p2", "p4").night.protections.p2).toBe("p4");
+  });
+
+  it("cannot protect the same player two nights in a row when the host turns repeats off", () => {
+    const state = nextNight(withDoctor({ doctorCanRepeatProtect: false }), 2, "p2", "p4");
     expect(nightError(state, "p2", "p4")).toBe("INVALID_TARGET");
     expect(night(state, "p2", "p5").night.protections.p2).toBe("p5");
   });
 
   it("may protect the same player again after skipping a night", () => {
-    const state = nextNight(withDoctor(), 3, "p2", "p4");
+    const state = nextNight(withDoctor({ doctorCanRepeatProtect: false }), 3, "p2", "p4");
     expect(night(state, "p2", "p4").night.protections.p2).toBe("p4");
   });
 

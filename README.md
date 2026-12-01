@@ -13,7 +13,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 - **Short room codes.** Four letters without I or O, so they're easy to read out. Friends join with the code or a share link (the phone's share sheet, or the clipboard). A table holds 4 to 20 players, each with a unique nickname.
 - **The host picks the roles.** Mafia, Doctors (0–2) and Detectives (0–2); villagers fill the remaining seats. Until the host changes anything, the counts follow a recommendation that grows with the table, and "Reset to recommended" returns to it.
 - **No surprises at start.** The lobby lists every reason the game can't start yet, and the server checks the setup again when the host starts. A balance hint (Village-favoured, Balanced, Mafia-favoured) is advice only. If players join or leave after the host set the counts, the counts stay and the host is asked to review them.
-- **House rules.** Whether a doctor can protect themselves, whether they can protect the same player two nights running, whether roles are revealed on elimination, and how long each timer runs, or no timers at all.
+- **House rules.** Whether a doctor can protect themselves, whether they can protect the same player two nights running, whether roles are revealed on elimination, and whether phases have timers (off unless the host turns them on) and how long each runs.
 
 ### Playing
 
@@ -45,10 +45,10 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 | Phase | What happens | It ends when |
 | --- | --- | --- |
 | Lobby | Players join. The host sets the roles and house rules. | The host starts the game, with at least 4 players and a valid setup. |
-| Reveal | Roles are dealt at random. Each player looks at their card. | Everyone has tapped "I've seen my role", 60 s have passed, or the host presses "Start the night now". |
+| Reveal | Roles are dealt at random. Each player looks at their card. | Everyone has tapped "I've seen my role", 60 s have passed (with timers on), or the host presses "Start the night now". |
 | Night | Living mafia choose a target, doctors protect a player, detectives investigate one. | A majority of living mafia agree on one target and every living doctor and detective has acted, or the host presses "End the night". The timer only paces the night: when it runs out, the night still waits. |
-| Discussion | The night's result is announced. The table talks it over. | Every living player has tapped "Ready to vote", the timer runs out, or the host presses "End discussion and vote now". |
-| Vote | Every living player votes for another living player, or skips. | Every living player has voted, the timer runs out, or the host presses "Close the vote". |
+| Discussion | The night's result is announced. The table talks it over. | Every living player has tapped "Ready to vote", the timer runs out (with timers on), or the host presses "End discussion and vote now". |
+| Vote | Every living player votes for another living player, or skips. | Every living player has voted, the timer runs out (with timers on), or the host presses "Close the vote". |
 | Game over | The winning team and everyone's role are shown. | The host presses "Play again with this table". |
 
 The host can also restart at any point in a game, which goes straight back to the lobby.
@@ -74,9 +74,9 @@ After the vote, the next night begins, until one side wins.
 | Setting | Default | Range |
 | --- | --- | --- |
 | Doctor can protect themselves | On | |
-| Doctor can protect the same player two nights running | Off | |
+| Doctor can protect the same player two nights running | On | |
 | Reveal roles on elimination | On | |
-| Timers | On | |
+| Timers | Off | |
 | Night | 60 s | 15–300 s |
 | Discussion | 180 s | 15–900 s |
 | Vote | 60 s | 15–300 s |

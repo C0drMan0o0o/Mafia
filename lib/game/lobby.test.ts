@@ -26,6 +26,8 @@ describe("createGame", () => {
   it("starts with the default house rules and recommended role counts", () => {
     expect(unwrap(createGame("ABCD", "host", "Vito")).settings).toEqual(DEFAULT_SETTINGS);
     expect(DEFAULT_SETTINGS.customRoleCounts).toBeNull();
+    expect(DEFAULT_SETTINGS.timersEnabled).toBe(false);
+    expect(DEFAULT_SETTINGS.doctorCanRepeatProtect).toBe(true);
   });
 
   it("rejects an empty or overlong name", () => {
