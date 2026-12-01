@@ -8,7 +8,7 @@ import {
   ok,
 } from "./helpers";
 import { continueOrFinish, enterDay } from "./phases";
-import type { GameResult, GameState, NightRole, PlayerId, Protection } from "./types";
+import type { GameResult, GameState, NightRole, Player, PlayerId, Protection } from "./types";
 
 /** The role a player acts as tonight, or null if they sleep. */
 export function nightRoleOf(state: GameState, playerId: PlayerId): NightRole | null {
@@ -85,14 +85,19 @@ function recordNightAction(
   };
 }
 
-/** True once every living night-role player has acted. Roles with 0 members are skipped. */
-export function isNightComplete(state: GameState): boolean {
+/** Living mafia, doctors and detectives who haven't acted yet tonight. Roles with 0 members add nobody. */
+export function yetToActTonight(state: GameState): Player[] {
   const { mafiaVotes, protections, investigated } = state.night;
-  return (
-    livingWithRole(state, "mafia").every((p) => p.id in mafiaVotes) &&
-    livingWithRole(state, "doctor").every((p) => p.id in protections) &&
-    livingWithRole(state, "detective").every((p) => investigated.includes(p.id))
-  );
+  return [
+    ...livingWithRole(state, "mafia").filter((p) => !(p.id in mafiaVotes)),
+    ...livingWithRole(state, "doctor").filter((p) => !(p.id in protections)),
+    ...livingWithRole(state, "detective").filter((p) => !investigated.includes(p.id)),
+  ];
+}
+
+/** True once every living night-role player has acted. */
+export function isNightComplete(state: GameState): boolean {
+  return yetToActTonight(state).length === 0;
 }
 
 /** The player picked by a strict majority of living mafia, or null (ties, splits, no votes). */

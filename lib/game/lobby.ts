@@ -18,7 +18,7 @@ export function createGame(code: string, hostId: PlayerId, hostName: string): Ga
     round: 0,
     night: { mafiaVotes: {}, protections: {}, investigated: [] },
     votes: {},
-    revealReady: [],
+    readyIds: [],
     lastProtections: {},
     investigations: [],
     events: [],
@@ -130,9 +130,9 @@ export function startGame(
 export function markReady(state: GameState, playerId: PlayerId, now: number): GameResult {
   if (state.phase !== "reveal") return fail("WRONG_PHASE", "Roles are not being revealed.");
   if (!findPlayer(state, playerId)) return fail("NOT_IN_ROOM", "You are not in this room.");
-  if (state.revealReady.includes(playerId)) return ok(state);
-  const next = { ...state, revealReady: [...state.revealReady, playerId] };
-  const everyoneReady = next.players.every((p) => next.revealReady.includes(p.id));
+  if (state.readyIds.includes(playerId)) return ok(state);
+  const next = { ...state, readyIds: [...state.readyIds, playerId] };
+  const everyoneReady = next.players.every((p) => next.readyIds.includes(p.id));
   return ok(everyoneReady ? enterNight(next, now) : next);
 }
 
@@ -155,7 +155,7 @@ function resetGameFields(state: GameState): GameState {
     round: 0,
     night: { mafiaVotes: {}, protections: {}, investigated: [] },
     votes: {},
-    revealReady: [],
+    readyIds: [],
     lastProtections: {},
     investigations: [],
     events: [],

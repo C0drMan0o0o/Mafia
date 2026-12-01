@@ -60,6 +60,8 @@ export const api = {
   ready: (code: string, token: string) => request<PlayerView>(room(code, "ready"), { method: "POST", token, body: {} }),
   act: (code: string, token: string, targetId: string) =>
     request<PlayerView>(room(code, "act"), { method: "POST", token, body: { targetId } }),
+  readyToVote: (code: string, token: string) =>
+    request<PlayerView>(room(code, "ready-to-vote"), { method: "POST", token, body: {} }),
   endDiscussion: (code: string, token: string) =>
     request<PlayerView>(room(code, "end-discussion"), { method: "POST", token, body: {} }),
   advance: (code: string, token: string) =>

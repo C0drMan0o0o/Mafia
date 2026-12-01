@@ -1,6 +1,6 @@
 import { validVoteTargets } from "./day";
 import { findPlayer } from "./helpers";
-import { nightRoleOf, validNightTargets } from "./night";
+import { nightRoleOf, validNightTargets, yetToActTonight } from "./night";
 import {
   balanceHint,
   effectiveRoleCounts,
@@ -45,7 +45,7 @@ export function toPlayerView(state: GameState, viewerId: PlayerId, now: number):
     knownRoles: knownRolesFor(state, viewer),
     settings: state.settings,
     lobby: state.phase === "lobby" ? lobbyView(state) : null,
-    readyIds: state.phase === "reveal" ? state.revealReady : [],
+    readyIds: state.phase === "reveal" || state.phase === "day" ? state.readyIds : [],
     night: state.phase === "night" ? nightView(state, viewer) : null,
     vote: state.phase === "vote" ? voteView(state, viewer.id) : null,
     investigations: state.investigations
@@ -115,6 +115,7 @@ function nightView(state: GameState, viewer: Player): NightView {
     myTargetId: currentNightTarget(state, viewer.id),
     validTargetIds: myRole ? validNightTargets(state, viewer.id) : [],
     mafiaVotes: viewer.role === "mafia" ? state.night.mafiaVotes : null,
+    yetToAct: yetToActTonight(state).length,
   };
 }
 

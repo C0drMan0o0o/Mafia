@@ -105,6 +105,7 @@ describe("routes", () => {
     ["start", () => api.start("ABCD", "t"), "POST", "/api/rooms/ABCD/start", {}],
     ["ready", () => api.ready("ABCD", "t"), "POST", "/api/rooms/ABCD/ready", {}],
     ["act", () => api.act("ABCD", "t", "p2"), "POST", "/api/rooms/ABCD/act", { targetId: "p2" }],
+    ["readyToVote", () => api.readyToVote("ABCD", "t"), "POST", "/api/rooms/ABCD/ready-to-vote", {}],
     ["endDiscussion", () => api.endDiscussion("ABCD", "t"), "POST", "/api/rooms/ABCD/end-discussion", {}],
     ["advance", () => api.advance("ABCD", "t"), "POST", "/api/rooms/ABCD/advance", {}],
     [

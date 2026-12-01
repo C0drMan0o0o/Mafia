@@ -69,6 +69,47 @@ describe("discussion", () => {
   });
 });
 
+describe("ready to vote", () => {
+  const discussing = (): GameState => ({ ...votingGame(), phase: "day", readyIds: [] });
+  const ready = (state: GameState, playerId: PlayerId) => act(state, { type: "readyToVote", playerId });
+  const readyAll = (state: GameState, ids: PlayerId[]) => ids.reduce(ready, state);
+
+  it("starts each discussion with nobody ready", () => {
+    const morning = act(nightWith(["mafia", "villager", "villager", "villager", "villager"]), {
+      type: "nightAction",
+      playerId: "p1",
+      targetId: "p3",
+    });
+    expect(morning.readyIds).toEqual([]);
+  });
+
+  it("opens the vote once every living player is ready, without the host", () => {
+    const almost = readyAll(discussing(), ["p1", "p2", "p3", "p4", "p5", "p6"]);
+    expect(almost.phase).toBe("day");
+    expect(almost.readyIds).toEqual(["p1", "p2", "p3", "p4", "p5", "p6"]);
+
+    const vote = ready(almost, "p7");
+    expect(vote.phase).toBe("vote");
+    expect(vote.votes).toEqual({});
+  });
+
+  it("does not wait for dead players", () => {
+    const state = readyAll(kill(discussing(), "p7"), ["p1", "p2", "p3", "p4", "p5", "p6"]);
+    expect(state.phase).toBe("vote");
+  });
+
+  it("counts a player who taps twice only once", () => {
+    expect(ready(ready(discussing(), "p3"), "p3").readyIds).toEqual(["p3"]);
+  });
+
+  it("is only for living players, during the discussion", () => {
+    const readyError = (state: GameState, playerId: PlayerId) =>
+      errorCode(applyAction(state, { type: "readyToVote", playerId }, ctx()));
+    expect(readyError(kill(discussing(), "p3"), "p3")).toBe("NOT_ALLOWED");
+    expect(readyError(votingGame(), "p3")).toBe("WRONG_PHASE");
+  });
+});
+
 describe("voting", () => {
   it("records each vote and lets players change their mind", () => {
     const state = voteAll(votingGame(), { p3: "p1", p4: "skip" });

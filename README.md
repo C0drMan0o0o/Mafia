@@ -20,7 +20,8 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 - **A role card nobody else can read.** Each player taps a face-down card to see their role and taps again to hide it; mafia see their partners on it. Later, a press-and-hold chip in the header shows it again.
 - **Night on everyone's phone.** Mafia, doctors and detectives act from their own screens. Mafia see each other's picks beside every target, detectives get their answer straight away, and everyone else sees "The town sleeps".
 - **Results as cards.** Each night and vote result is announced to the table, and the player it's about reads it in the second person ("You were saved", "You were voted out").
-- **Discussion, then a public vote.** Votes are visible while voting and can be changed until the vote closes.
+- **Discussion, then a public vote.** The vote opens once every living player taps "Ready to vote". Votes are visible while voting and can be changed until the vote closes.
+- **See who you're waiting for.** The reveal, the discussion and the vote name the players who haven't tapped yet. At night only a count is shown, since names would give the roles away.
 - **Dead players stay at the table.** They watch everything public but can't act, vote or learn any more roles.
 
 ### Hosting
@@ -44,8 +45,8 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 | --- | --- | --- |
 | Lobby | Players join. The host sets the roles and house rules. | The host starts the game, with at least 4 players and a valid setup. |
 | Reveal | Roles are dealt at random. Each player looks at their card. | Everyone has tapped "I've seen my role", 60 s have passed, or the host presses "Start the night now". |
-| Night | Living mafia choose a target, doctors protect a player, detectives investigate one. | Every living mafia, doctor and detective has acted, the timer runs out, or the host presses "End the night". |
-| Discussion | The night's result is announced. The table talks it over. | The timer runs out, or the host presses "End discussion and vote now". |
+| Night | Living mafia choose a target, doctors protect a player, detectives investigate one. | Every living mafia, doctor and detective has acted, or the host presses "End the night". The timer only paces the night: when it runs out, the night still waits for anyone who hasn't acted. |
+| Discussion | The night's result is announced. The table talks it over. | Every living player has tapped "Ready to vote", the timer runs out, or the host presses "End discussion and vote now". |
 | Vote | Every living player votes for another living player, or skips. | Every living player has voted, the timer runs out, or the host presses "Close the vote". |
 | Game over | The winning team and everyone's role are shown. | The host presses "Play again with this table". |
 
@@ -76,7 +77,7 @@ After the vote, the next night begins, until one side wins.
 | Discussion | 180 s | 15–900 s |
 | Vote | 60 s | 15–300 s |
 
-While timers are on, the reveal lasts up to 60 s; it isn't adjustable. With timers off, no phase has a deadline: the reveal, night and vote end once everyone has acted, and the host can move any phase on, which is the only way to end the discussion.
+While timers are on, the reveal lasts up to 60 s; it isn't adjustable. The night timer never ends the night on its own: the night waits for every living mafia, doctor and detective, or for the host. With timers off, no phase has a deadline: each phase ends once everyone has acted (or tapped ready), and the host can move any phase on.
 
 ## Architecture
 
@@ -155,7 +156,7 @@ lib/game/            The engine: pure TypeScript, no I/O
   roles.ts             Fisher–Yates deal with an injected random source
   phases.ts            Entering each phase and setting its deadline
   night.ts             Night actions, the mafia majority, resolving the night
-  day.ts               Ending the discussion, votes and their tally
+  day.ts               Ready to vote, ending the discussion, votes and their tally
   win.ts               Win conditions
   reducer.ts           applyAction and advanceIfExpired
   view.ts              toPlayerView and knownRolesFor

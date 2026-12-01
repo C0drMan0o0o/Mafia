@@ -9,6 +9,7 @@ import { Announcement } from "./Announcement";
 import { HostAdvance } from "./HostAdvance";
 import { CaseFile } from "./NightScreen";
 import { TargetList } from "./TargetList";
+import { notYet, WaitingOn } from "./WaitingOn";
 
 type Props = { view: PlayerView; room: RoomHandle };
 
@@ -28,13 +29,29 @@ export function DayScreen({ view, room }: Props) {
 }
 
 function Discussion({ view, room }: Props) {
+  const living = view.players.filter((p) => p.alive);
+  const isReady = view.readyIds.includes(view.me.id);
   return (
-    <Panel eyebrow="Discussion" title="Who among you is lying?">
+    <Panel eyebrow={`Discussion · ${view.readyIds.length} of ${living.length} ready`} title="Who among you is lying?">
       <p className="text-parchment">
-        Talk it out. When {view.phaseEndsAt === null ? "the host ends the discussion" : "time is up"}, every living
+        Talk it out. When everyone is ready to vote{view.phaseEndsAt !== null && ", or time is up"}, every living
         player votes to eliminate someone — or to skip.
       </p>
-      {!view.me.alive && <p className="mt-3 text-sm text-ash">You are dead: listen, but say nothing.</p>}
+      {view.me.alive ? (
+        <Button
+          block
+          variant={isReady ? "secondary" : "primary"}
+          disabled={isReady}
+          className="mt-5"
+          isLoading={room.isPending}
+          onClick={() => room.perform((token) => api.readyToVote(view.code, token))}
+        >
+          {isReady ? "Ready — waiting for others" : "Ready to vote"}
+        </Button>
+      ) : (
+        <p className="mt-3 text-sm text-ash">You are dead: listen, but say nothing.</p>
+      )}
+      <WaitingOn view={view} ids={notYet(living, view.readyIds)} className="mt-3" />
       {view.me.isHost && (
         <Button
           variant="secondary"
@@ -93,17 +110,19 @@ function Vote({ view, room }: Props) {
         Votes are public. A tie, or skip matching the leader, eliminates nobody. You can change your vote until everyone
         has voted.
       </p>
+      <WaitingOn view={view} ids={notYet(living, Object.keys(vote.votes))} className="mt-2" />
     </Panel>
   );
 }
 
 /** Dead players don't get the ballot at all, only that the vote is happening. */
 function DeadVoteNotice({ view }: { view: PlayerView }) {
-  const living = view.players.filter((p) => p.alive).length;
-  const cast = Object.keys(view.vote?.votes ?? {}).length;
+  const living = view.players.filter((p) => p.alive);
+  const voterIds = Object.keys(view.vote?.votes ?? {});
   return (
-    <Panel eyebrow={`Vote · ${cast} of ${living} cast`} title="The town is voting">
+    <Panel eyebrow={`Vote · ${voterIds.length} of ${living.length} cast`} title="The town is voting">
       <p className="text-parchment">You&apos;re dead, so you can&apos;t vote. Watch in silence and don&apos;t give anything away.</p>
+      <WaitingOn view={view} ids={notYet(living, voterIds)} className="mt-3" />
     </Panel>
   );
 }
