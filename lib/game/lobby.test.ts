@@ -238,10 +238,15 @@ describe("playAgain", () => {
     expect(errorCode(applyAction(finished().over, again("p2"), ctx()))).toBe("NOT_HOST");
   });
 
-  it("is only possible once the game is over", () => {
-    expect(errorCode(applyAction(lobbyWith(5), again(), ctx()))).toBe("WRONG_PHASE");
+  it("restarts a game still in progress, back to the lobby", () => {
     const begun = act(lobbyWith(5), { type: "start", playerId: "p1" });
-    expect(errorCode(applyAction(begun, again(), ctx()))).toBe("WRONG_PHASE");
+    const next = act(begun, again());
+    expect(next.phase).toBe("lobby");
+    expect(next.players.every((p) => p.role === null && p.alive)).toBe(true);
+  });
+
+  it("has no game to restart in the lobby", () => {
+    expect(errorCode(applyAction(lobbyWith(5), again(), ctx()))).toBe("WRONG_PHASE");
   });
 });
 

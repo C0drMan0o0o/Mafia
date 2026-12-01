@@ -139,6 +139,7 @@ export type GameAction =
   | { type: "transferHost"; playerId: PlayerId; newHostId: PlayerId }
   /** Host only: in the lobby the player leaves the room; during a game they are out, as if eliminated. */
   | { type: "removePlayer"; playerId: PlayerId; targetId: PlayerId }
+  /** Host only: back to the lobby, from a finished game or one still in progress. */
   | { type: "playAgain"; playerId: PlayerId }
   | { type: "vote"; playerId: PlayerId; choice: VoteChoice };
 

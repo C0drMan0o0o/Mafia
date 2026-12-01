@@ -295,7 +295,15 @@ describe("API routes", () => {
     expect(res.status).toBe(403);
   });
 
-  it("can't play again before the game is over (409)", async () => {
+  it("lets the host restart a game in progress", async () => {
+    const { host } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+    const { status, body } = await read<PlayerView>(await playAgain(req(undefined, host.token), params(host.code)));
+    expect(status).toBe(200);
+    expect(body.data.phase).toBe("lobby");
+  });
+
+  it("has no game to restart in the lobby (409)", async () => {
     const { host } = await setUpGame();
     const { status, body } = await read<unknown>(await playAgain(req(undefined, host.token), params(host.code)));
     expect(status).toBe(409);

@@ -14,6 +14,7 @@ import { NightScreen } from "./NightScreen";
 import { PhaseHeader } from "./PhaseHeader";
 import { PlayerRoster } from "./PlayerRoster";
 import { RecentRemovals, RemovePlayer } from "./RemovePlayer";
+import { RestartGame } from "./RestartGame";
 import { RoleReveal } from "./RoleReveal";
 
 /** Container: owns the room subscription and lays out the screen for the current phase. */
@@ -58,6 +59,7 @@ export function RoomScreen({ code }: { code: string }) {
         <PhaseBody view={view} room={room} />
         <HostTransfer view={view} room={room} />
         <RemovePlayer view={view} room={room} />
+        <RestartGame view={view} room={room} />
         {isInPlay && <PlayerRoster view={view} />}
       </div>
     </Shell>
