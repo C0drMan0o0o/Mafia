@@ -85,17 +85,29 @@ function recordNightAction(
   };
 }
 
-/** Living mafia, doctors and detectives who haven't acted yet tonight. Roles with 0 members add nobody. */
+/**
+ * Living mafia, doctors and detectives the night is still waiting for. Roles
+ * with 0 members add nobody. The mafia are done once a strict majority of them
+ * agree on one target, so a split keeps the night waiting.
+ */
 export function yetToActTonight(state: GameState): Player[] {
-  const { mafiaVotes, protections, investigated } = state.night;
+  const { protections, investigated } = state.night;
   return [
-    ...livingWithRole(state, "mafia").filter((p) => !(p.id in mafiaVotes)),
+    ...mafiaYetToAct(state),
     ...livingWithRole(state, "doctor").filter((p) => !(p.id in protections)),
     ...livingWithRole(state, "detective").filter((p) => !investigated.includes(p.id)),
   ];
 }
 
-/** True once every living night-role player has acted. */
+/** Until the mafia agree: those yet to pick, or all of them once everyone has picked without agreeing. */
+function mafiaYetToAct(state: GameState): Player[] {
+  if (mafiaTarget(state) !== null) return [];
+  const mafia = livingWithRole(state, "mafia");
+  const unpicked = mafia.filter((p) => !(p.id in state.night.mafiaVotes));
+  return unpicked.length > 0 ? unpicked : mafia;
+}
+
+/** True once the mafia agree on a target and every living doctor and detective has acted. */
 export function isNightComplete(state: GameState): boolean {
   return yetToActTonight(state).length === 0;
 }

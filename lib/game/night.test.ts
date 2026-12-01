@@ -170,6 +170,13 @@ describe("isNightComplete", () => {
     expect(isNightComplete(withNight(state, { mafiaVotes: { p1: "p3" } }))).toBe(true);
   });
 
+  it("waits until a strict majority of living mafia pick the same player", () => {
+    const state = nightWith(["mafia", "mafia", "mafia", "villager", "villager", "villager", "villager"]);
+
+    expect(isNightComplete(withNight(state, { mafiaVotes: { p1: "p4", p2: "p5", p3: "p6" } }))).toBe(false);
+    expect(isNightComplete(withNight(state, { mafiaVotes: { p1: "p4", p2: "p4" } }))).toBe(true);
+  });
+
   it("does not wait for dead night roles", () => {
     const state = kill(nightWith(["mafia", "doctor", "villager", "villager", "villager"]), "p2");
     expect(isNightComplete(withNight(state, { mafiaVotes: { p1: "p3" } }))).toBe(true);
@@ -206,21 +213,36 @@ describe("resolving the night", () => {
     expect(state.night).toEqual({ mafiaVotes: {}, protections: {}, investigated: [] });
   });
 
-  it("a 1–1 mafia split kills nobody", () => {
+  it("keeps waiting while the mafia are split, and kills once they agree", () => {
     let state = nightWith(["mafia", "mafia", "villager", "villager", "villager", "villager", "villager"]);
     state = night(state, "p1", "p3");
     state = night(state, "p2", "p4");
+    expect(state.phase).toBe("night");
+
+    state = night(state, "p2", "p3");
+
+    expect(state.phase).toBe("day");
+    expect(isAlive(state, "p3")).toBe(false);
+  });
+
+  it("kills nobody when the host ends the night while the mafia are split", () => {
+    let state = nightWith(["mafia", "mafia", "villager", "villager", "villager", "villager", "villager"]);
+    state = night(state, "p1", "p3");
+    state = night(state, "p2", "p4");
+
+    state = act(state, { type: "advancePhase", playerId: "p1" });
 
     expect(state.phase).toBe("day");
     expect(state.players.every((p) => p.alive)).toBe(true);
     expect(lastEvent(state)).toMatchObject({ killedId: null, savedId: null });
   });
 
-  it("2 of 3 mafia agreeing kills their target", () => {
+  it("ends once 2 of 3 mafia agree, without waiting for the third", () => {
     let state = nightWith(["mafia", "mafia", "mafia", "villager", "villager", "villager", "villager", "villager", "villager"]);
     state = night(state, "p1", "p5");
     state = night(state, "p2", "p5");
-    state = night(state, "p3", "p6");
+
+    expect(state.phase).toBe("day");
     expect(isAlive(state, "p5")).toBe(false);
   });
 

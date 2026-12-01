@@ -26,7 +26,7 @@ export function NightScreen({ view, room }: Props) {
         view={view}
         room={room}
         label="End the night"
-        hint="Anyone who hasn't acted yet loses their turn tonight."
+        hint="Anyone who hasn't acted yet loses their turn tonight. If the mafia haven't agreed, nobody dies."
       />
     </div>
   );
@@ -71,6 +71,8 @@ function MafiaNight({ view, room, night }: RoleProps) {
     Object.entries(votes)
       .filter(([, t]) => t === targetId)
       .map(([mafiaId]) => (mafiaId === view.me.id ? "you" : nameOf(mafiaId)));
+  const hasMajority = night.validTargetIds.some((id) => pickersOf(id).length * 2 > family.length);
+  const isSplit = family.length > 1 && Object.keys(votes).length === family.length && !hasMajority;
 
   return (
     <Panel
@@ -79,12 +81,17 @@ function MafiaNight({ view, room, night }: RoleProps) {
     >
       <p className="mb-4 text-sm text-ash">
         {family.length > 1
-          ? `A majority of the ${family.length} living mafia must agree, or nobody dies. Your family: ${family
+          ? `The night waits until a majority of the ${family.length} living mafia pick the same person. Your family: ${family
               .filter((p) => p.id !== view.me.id)
               .map((p) => p.name)
               .join(", ")}.`
           : "You work alone tonight. Pick your target."}
       </p>
+      {isSplit && (
+        <p role="status" className="mb-4 rounded-xl border border-blood/60 bg-blood/10 px-3 py-2 text-sm text-ember">
+          You&apos;re split. Agree on one target: the night won&apos;t end until most of you do.
+        </p>
+      )}
       <TargetList
         view={view}
         targetIds={night.validTargetIds}

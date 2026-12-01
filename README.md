@@ -18,10 +18,10 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 ### Playing
 
 - **A role card nobody else can read.** Each player taps a face-down card to see their role and taps again to hide it; mafia see their partners on it. Later, a press-and-hold chip in the header shows it again.
-- **Night on everyone's phone.** Mafia, doctors and detectives act from their own screens. Mafia see each other's picks beside every target, detectives get their answer straight away, and everyone else sees "The town sleeps".
+- **Night on everyone's phone.** Mafia, doctors and detectives act from their own screens. Mafia see each other's picks beside every target and are told when they're split, detectives get their answer straight away, and everyone else sees "The town sleeps".
 - **Results as cards.** Each night and vote result is announced to the table, and the player it's about reads it in the second person ("You were saved", "You were voted out").
 - **Discussion, then a public vote.** The vote opens once every living player taps "Ready to vote". Votes are visible while voting and can be changed until the vote closes.
-- **See who you're waiting for.** The reveal, the discussion and the vote name the players who haven't tapped yet. At night only a count is shown, since names would give the roles away.
+- **See who you're waiting for.** The reveal, the discussion and the vote name the players who haven't tapped yet. At night only a count is shown, since names would give the roles away; the mafia count as waiting until they agree on a target.
 - **Dead players stay at the table.** They watch everything public but can't act, vote or learn any more roles.
 
 ### Hosting
@@ -30,7 +30,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 - **Move the game on.** The host can start the night, end it, end the discussion or close the vote at any time, with or without timers.
 - **Hand over the host's controls** to any other player, at any point in the game.
 - **Remove a player.** In the lobby the host can take anyone out of the room, and that player's phone says so. During a game the host can take out a player who has left or whose phone has died: they're out as if eliminated, so the night, the discussion and the vote stop waiting for them, and the other mafia no longer need their pick to kill.
-- **Play again** with the same table and settings; roles are dealt afresh.
+- **Play again** with the same table and settings; roles are dealt afresh. Before the game is over, the same control restarts it: everyone goes back to the lobby, no roles are revealed, and the host can change the setup before dealing again.
 
 ### Staying connected
 
@@ -46,10 +46,12 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 | --- | --- | --- |
 | Lobby | Players join. The host sets the roles and house rules. | The host starts the game, with at least 4 players and a valid setup. |
 | Reveal | Roles are dealt at random. Each player looks at their card. | Everyone has tapped "I've seen my role", 60 s have passed, or the host presses "Start the night now". |
-| Night | Living mafia choose a target, doctors protect a player, detectives investigate one. | Every living mafia, doctor and detective has acted, or the host presses "End the night". The timer only paces the night: when it runs out, the night still waits for anyone who hasn't acted. |
+| Night | Living mafia choose a target, doctors protect a player, detectives investigate one. | A majority of living mafia agree on one target and every living doctor and detective has acted, or the host presses "End the night". The timer only paces the night: when it runs out, the night still waits. |
 | Discussion | The night's result is announced. The table talks it over. | Every living player has tapped "Ready to vote", the timer runs out, or the host presses "End discussion and vote now". |
 | Vote | Every living player votes for another living player, or skips. | Every living player has voted, the timer runs out, or the host presses "Close the vote". |
 | Game over | The winning team and everyone's role are shown. | The host presses "Play again with this table". |
+
+The host can also restart at any point in a game, which goes straight back to the lobby.
 
 After the vote, the next night begins, until one side wins.
 
@@ -59,7 +61,7 @@ After the vote, the next night begins, until one side wins.
 | --- | --- |
 | Valid setup | At least 1 mafia, 0–2 doctors, 0–2 detectives, no more special roles than players, and mafia strictly outnumbered by everyone else. |
 | Recommended counts | One mafia per four players (at least one), one doctor and one detective. |
-| Mafia target | Only a strict majority of living mafia kills. A split, or no picks, and nobody dies. Mafia can't target mafia, and can change their pick until the night ends. |
+| Mafia target | The night waits until a strict majority of living mafia pick the same player; once they have, it doesn't wait for the rest. If the host ends the night first, nobody dies. Mafia can't target mafia, and can change their pick until the night ends. |
 | Doctor | Any doctor protecting the target saves them. The morning names who was saved, never which doctor saved them; a protection nobody attacked isn't announced. |
 | Detective | One investigation per night, of anyone but themselves. Only that detective learns "Mafia" or "Not Mafia". |
 | Vote count | The single most-voted player is eliminated. A tie between leaders, a skip count at least as high as the leader's, or no votes at all eliminates nobody. |
@@ -79,7 +81,7 @@ After the vote, the next night begins, until one side wins.
 | Discussion | 180 s | 15–900 s |
 | Vote | 60 s | 15–300 s |
 
-While timers are on, the reveal lasts up to 60 s; it isn't adjustable. The night timer never ends the night on its own: the night waits for every living mafia, doctor and detective, or for the host. With timers off, no phase has a deadline: each phase ends once everyone has acted (or tapped ready), and the host can move any phase on.
+While timers are on, the reveal lasts up to 60 s; it isn't adjustable. The night timer never ends the night on its own: the night waits for the mafia to agree and for every living doctor and detective, or for the host. With timers off, no phase has a deadline: each phase ends once everyone has acted (or tapped ready), and the host can move any phase on.
 
 ## Architecture
 

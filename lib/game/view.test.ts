@@ -199,8 +199,16 @@ describe("night view", () => {
     let state = night(game(), "p1", "p5");
     state = night(state, "p4", "p1");
     for (const p of state.players) {
+      // p2 (mafia) and p3 (doctor)
       expect(toPlayerView(state, p.id, T0).night?.yetToAct).toBe(2);
     }
+  });
+
+  it("counts every mafia member again when they have all picked without agreeing", () => {
+    let state = night(game(), "p1", "p5");
+    state = night(state, "p2", "p6");
+    // p1 and p2 (split mafia), p3 (doctor), p4 (detective)
+    expect(toPlayerView(state, "p5", T0).night?.yetToAct).toBe(4);
   });
 
   it("does not count dead night roles as still to act", () => {
