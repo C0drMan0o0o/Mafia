@@ -20,7 +20,7 @@ const TONE_STYLE: Record<Tone, { border: string; text: string }> = {
 };
 
 /**
- * Narrates one night or vote result. The affected player reads "You were
+ * Narrates one night or vote result, or a player the host removed. The affected player reads "You were
  * killed / saved / voted out"; everyone else reads it with that player's name.
  * Roles are revealed only when the host allows it, and a save never says
  * which doctor made it.
@@ -37,7 +37,7 @@ export function Announcement({ event, view }: Props) {
       }`}
     >
       <p className="text-[0.65rem] font-semibold uppercase tracking-[0.3em] text-ash">
-        {event.kind === "nightResult" ? `Night ${event.round}` : `Day ${event.round} vote`}
+        {eyebrow(event)}
       </p>
       <p
         className={`mt-2 font-display leading-snug ${
@@ -57,6 +57,17 @@ export function Announcement({ event, view }: Props) {
   );
 }
 
+function eyebrow(event: GameEvent): string {
+  switch (event.kind) {
+    case "nightResult":
+      return `Night ${event.round}`;
+    case "voteResult":
+      return `Day ${event.round} vote`;
+    case "removed":
+      return "From the host";
+  }
+}
+
 function describe(event: GameEvent, view: PlayerView): Description {
   const meId = view.me.id;
   const nameOf = (id: string) => view.players.find((p) => p.id === id)?.name ?? "Someone";
@@ -73,6 +84,12 @@ function describe(event: GameEvent, view: PlayerView): Description {
         : { headline: `${nameOf(event.savedId)} was saved.`, detail: "The mafia came for them, but a doctor stepped in.", tone: "saved", isAboutMe: false };
     }
     return { headline: "The town wakes. Nobody died last night.", tone: "neutral", isAboutMe: false };
+  }
+
+  if (event.kind === "removed") {
+    return event.playerId === meId
+      ? { headline: "The host took you out of the game.", detail: "You're out: watch in silence.", tone: "death", isAboutMe: true }
+      : { headline: `${nameOf(event.playerId)} is out of the game.`, detail: "The host removed them.", tone: "neutral", isAboutMe: false };
   }
 
   switch (event.outcome) {

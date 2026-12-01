@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { eliminatedBy } from "@/lib/game/helpers";
 import { nightWith, T0 } from "@/lib/game/test-utils";
 import type { GameEvent, GameState, Role } from "@/lib/game/types";
 import { toPlayerView } from "@/lib/game/view";
@@ -9,7 +10,7 @@ const ROLES: Role[] = ["mafia", "mafia", "doctor", "detective", "villager", "vil
 
 function withEvents(events: GameEvent[]): GameState {
   const state = nightWith(ROLES);
-  const deadIds = events.map((e) => (e.kind === "nightResult" ? e.killedId : e.eliminatedId));
+  const deadIds = events.map(eliminatedBy);
   return {
     ...state,
     events,
@@ -35,6 +36,12 @@ describe("publicRoles", () => {
     const view = toPlayerView(withEvents([killedP5, votedOutP2]), "p3", T0);
 
     expect(publicRoles(view)).toEqual({ p5: "villager", p2: "mafia" });
+  });
+
+  it("shows the role of a player the host removed, when it was announced", () => {
+    const removedP6: GameEvent = { kind: "removed", round: 2, playerId: "p6", revealedRole: "villager" };
+
+    expect(publicRoles(toPlayerView(withEvents([removedP6]), "p3", T0))).toEqual({ p6: "villager" });
   });
 
   it("never shows your own role, even though you know it", () => {

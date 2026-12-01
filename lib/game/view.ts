@@ -1,5 +1,5 @@
 import { validVoteTargets } from "./day";
-import { findPlayer } from "./helpers";
+import { eliminatedBy, findPlayer } from "./helpers";
 import { nightRoleOf, validNightTargets, yetToActTonight } from "./night";
 import {
   balanceHint,
@@ -80,7 +80,7 @@ export function knownRolesFor(state: GameState, viewer: Player): Partial<Record<
     state.players.filter((p) => p.role === "mafia").forEach(reveal);
   }
   for (const event of state.events) {
-    const id = event.kind === "nightResult" ? event.killedId : event.eliminatedId;
+    const id = eliminatedBy(event);
     if (id && event.revealedRole) known[id] = event.revealedRole;
   }
   return known;

@@ -29,6 +29,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 - **Countdowns that agree.** Deadlines are kept on the server, and each phone corrects its countdown for clock drift.
 - **Move the game on.** The host can start the night, end it, end the discussion or close the vote at any time, with or without timers.
 - **Hand over the host's controls** to any other player, at any point in the game.
+- **Remove a player.** In the lobby the host can take anyone out of the room, and that player's phone says so. During a game the host can take out a player who has left or whose phone has died: they're out as if eliminated, so the night, the discussion and the vote stop waiting for them, and the other mafia no longer need their pick to kill.
 - **Play again** with the same table and settings; roles are dealt afresh.
 
 ### Staying connected
@@ -64,6 +65,7 @@ After the vote, the next night begins, until one side wins.
 | Vote count | The single most-voted player is eliminated. A tie between leaders, a skip count at least as high as the leader's, or no votes at all eliminates nobody. |
 | Winning | Checked after every elimination. Village wins when no mafia are left; mafia win when living mafia are at least as many as everyone else alive. |
 | Host leaving | Leaving is only possible in the lobby. If the host leaves, the next player to have joined becomes host. |
+| Removing a player | Host only, never themselves, and not once the game is over. In the lobby the player leaves the room and can join again with the code. During a game they are out for good: the table is told, their role is shown if roles are revealed on elimination, their picks and votes are dropped, and so are picks and votes for them. The win is checked, and the phase ends if it was only waiting for them. |
 
 ### House rules
 
@@ -158,6 +160,7 @@ lib/game/            The engine: pure TypeScript, no I/O
   night.ts             Night actions, the mafia majority, resolving the night
   day.ts               Ready to vote, ending the discussion, votes and their tally
   win.ts               Win conditions
+  removal.ts           The host removing a player, in the lobby or mid-game
   reducer.ts           applyAction and advanceIfExpired
   view.ts              toPlayerView and knownRolesFor
   helpers.ts           Small shared helpers

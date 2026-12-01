@@ -1,4 +1,5 @@
 import type { PlayerId, PlayerView, Role } from "@/lib/game/types";
+import { eliminatedBy } from "@/lib/game/helpers";
 
 interface RoleInfo {
   label: string;
@@ -53,7 +54,7 @@ export function pluralRole(role: Role, count: number): string {
 export function publicRoles(view: PlayerView): Partial<Record<PlayerId, Role>> {
   const roles: Partial<Record<PlayerId, Role>> = {};
   for (const event of view.events) {
-    const id = event.kind === "nightResult" ? event.killedId : event.eliminatedId;
+    const id = eliminatedBy(event);
     if (id && event.revealedRole) roles[id] = event.revealedRole;
   }
   return roles;

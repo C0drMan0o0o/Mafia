@@ -13,6 +13,7 @@ import { LobbyScreen } from "./LobbyScreen";
 import { NightScreen } from "./NightScreen";
 import { PhaseHeader } from "./PhaseHeader";
 import { PlayerRoster } from "./PlayerRoster";
+import { RecentRemovals, RemovePlayer } from "./RemovePlayer";
 import { RoleReveal } from "./RoleReveal";
 
 /** Container: owns the room subscription and lays out the screen for the current phase. */
@@ -42,6 +43,7 @@ export function RoomScreen({ code }: { code: string }) {
     );
   }
 
+  const isInPlay = view.phase !== "lobby" && view.phase !== "over";
   return (
     <Shell phase={view.phase}>
       <PhaseHeader view={view} clockOffset={room.clockOffset} />
@@ -52,9 +54,11 @@ export function RoomScreen({ code }: { code: string }) {
             {room.actionError}
           </Notice>
         )}
+        {isInPlay && <RecentRemovals view={view} />}
         <PhaseBody view={view} room={room} />
         <HostTransfer view={view} room={room} />
-        {view.phase !== "lobby" && view.phase !== "over" && <PlayerRoster view={view} />}
+        <RemovePlayer view={view} room={room} />
+        {isInPlay && <PlayerRoster view={view} />}
       </div>
     </Shell>
   );

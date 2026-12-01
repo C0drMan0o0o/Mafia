@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, DURATION_LIMITS, MAX_NAME_LENGTH, MAX_PLAYERS } from "./constants";
-import { fail, findPlayer, ok } from "./helpers";
+import { fail, findPlayer, livingPlayers, ok } from "./helpers";
 import { enterNight, enterReveal } from "./phases";
 import { assignRoles } from "./roles";
 import { effectiveRoleCounts, roleCountRangeErrors, validateSetup } from "./setup";
@@ -126,13 +126,13 @@ export function startGame(
   return ok(enterReveal(dealt, now));
 }
 
-/** "I've seen my role." Night 1 starts once everyone is ready. */
+/** "I've seen my role." Night 1 starts once everyone still in the game is ready. */
 export function markReady(state: GameState, playerId: PlayerId, now: number): GameResult {
   if (state.phase !== "reveal") return fail("WRONG_PHASE", "Roles are not being revealed.");
   if (!findPlayer(state, playerId)) return fail("NOT_IN_ROOM", "You are not in this room.");
   if (state.readyIds.includes(playerId)) return ok(state);
   const next = { ...state, readyIds: [...state.readyIds, playerId] };
-  const everyoneReady = next.players.every((p) => next.readyIds.includes(p.id));
+  const everyoneReady = livingPlayers(next).every((p) => next.readyIds.includes(p.id));
   return ok(everyoneReady ? enterNight(next, now) : next);
 }
 

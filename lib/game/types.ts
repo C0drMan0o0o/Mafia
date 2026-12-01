@@ -91,6 +91,13 @@ export type GameEvent =
       outcome: "eliminated" | "tie" | "skipped" | "noVotes";
       eliminatedId: PlayerId | null;
       revealedRole: Role | null;
+    }
+  | {
+      /** The host took a player out mid-game, usually because they left or their phone died. */
+      kind: "removed";
+      round: number;
+      playerId: PlayerId;
+      revealedRole: Role | null;
     };
 
 export interface GameState {
@@ -130,6 +137,8 @@ export type GameAction =
   /** Host only: end the current phase now, as if its timer had run out. */
   | { type: "advancePhase"; playerId: PlayerId }
   | { type: "transferHost"; playerId: PlayerId; newHostId: PlayerId }
+  /** Host only: in the lobby the player leaves the room; during a game they are out, as if eliminated. */
+  | { type: "removePlayer"; playerId: PlayerId; targetId: PlayerId }
   | { type: "playAgain"; playerId: PlayerId }
   | { type: "vote"; playerId: PlayerId; choice: VoteChoice };
 
