@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { eliminatedBy } from "./helpers";
 import { act, lobbyWith, nightWith, T0 } from "./test-utils";
 import type { GameEvent, GameState, Player, PlayerView, PublicPlayer, Role } from "./types";
 import { toPlayerView } from "./view";
@@ -13,7 +14,7 @@ function playersWithRoleField(v: PlayerView): PublicPlayer[] {
 
 /** Night and vote results arrive in later commits; build their events by hand. */
 function withEliminations(state: GameState, events: GameEvent[]): GameState {
-  const deadIds = events.map((e) => (e.kind === "nightResult" ? e.killedId : e.eliminatedId));
+  const deadIds = events.map(eliminatedBy);
   return {
     ...state,
     events,
@@ -63,13 +64,20 @@ describe("toPlayerView role secrecy", () => {
     const state = withEliminations(game(), [
       { kind: "nightResult", round: 1, killedId: "p5", savedId: null, revealedRole: "villager" },
       { kind: "voteResult", round: 1, outcome: "eliminated", eliminatedId: "p2", revealedRole: "mafia" },
+      { kind: "removed", round: 2, playerId: "p7", revealedRole: "villager" },
     ]);
-    expect(toPlayerView(state, "p6", T0).knownRoles).toEqual({ p6: "villager", p5: "villager", p2: "mafia" });
+    expect(toPlayerView(state, "p6", T0).knownRoles).toEqual({
+      p6: "villager",
+      p5: "villager",
+      p2: "mafia",
+      p7: "villager",
+    });
   });
 
   it("hidden eliminations stay secret", () => {
     const state = withEliminations(game(), [
       { kind: "voteResult", round: 1, outcome: "eliminated", eliminatedId: "p2", revealedRole: null },
+      { kind: "removed", round: 2, playerId: "p1", revealedRole: null },
     ]);
     expect(toPlayerView(state, "p6", T0).knownRoles).toEqual({ p6: "villager" });
   });

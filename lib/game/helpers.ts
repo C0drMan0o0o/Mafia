@@ -1,4 +1,4 @@
-import type { GameErrorCode, GameResult, GameState, Player, PlayerId, Role } from "./types";
+import type { GameErrorCode, GameEvent, GameResult, GameState, Player, PlayerId, Role } from "./types";
 
 export function ok(state: GameState): GameResult {
   return { ok: true, state };
@@ -31,4 +31,16 @@ export function eliminate(state: GameState, playerId: PlayerId): GameState {
 export function announcedRole(state: GameState, playerId: PlayerId): Role | null {
   if (!state.settings.revealRoleOnElimination) return null;
   return findPlayer(state, playerId)?.role ?? null;
+}
+
+/** The player an event put out of the game, if any. */
+export function eliminatedBy(event: GameEvent): PlayerId | null {
+  switch (event.kind) {
+    case "nightResult":
+      return event.killedId;
+    case "voteResult":
+      return event.eliminatedId;
+    case "removed":
+      return event.playerId;
+  }
 }

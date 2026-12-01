@@ -147,10 +147,15 @@ async function updateRoom(
   throw new AppError("CONFLICT", "The room is busy. Please try again.");
 }
 
+/**
+ * A player the host removed from the lobby keeps a token hash, so their next
+ * request can say why their seat is gone. Leaving drops the hash instead.
+ */
 function authenticate(room: StoredRoom, token: string): PlayerId {
   const playerId = playerForToken(room.tokenHashes, token);
-  if (!playerId || !room.state.players.some((p) => p.id === playerId)) {
-    throw new AppError("UNAUTHORIZED", "Your seat in this room was not recognised. Join again.");
+  if (!playerId) throw new AppError("UNAUTHORIZED", "Your seat in this room was not recognised. Join again.");
+  if (!room.state.players.some((p) => p.id === playerId)) {
+    throw new AppError("UNAUTHORIZED", "The host removed you from this room.");
   }
   return playerId;
 }

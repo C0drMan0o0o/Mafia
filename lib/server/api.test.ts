@@ -12,6 +12,7 @@ import { POST as readyToVote } from "@/app/api/rooms/[code]/ready-to-vote/route"
 import { POST as endDiscussion } from "@/app/api/rooms/[code]/end-discussion/route";
 import { POST as advance } from "@/app/api/rooms/[code]/advance/route";
 import { POST as transferHost } from "@/app/api/rooms/[code]/transfer-host/route";
+import { POST as removePlayer } from "@/app/api/rooms/[code]/remove/route";
 import { POST as playAgain } from "@/app/api/rooms/[code]/play-again/route";
 import { POST as vote } from "@/app/api/rooms/[code]/vote/route";
 
@@ -245,6 +246,34 @@ describe("API routes", () => {
     const { status, body } = await read<unknown>(await transferHost(req({}, host.token), params(host.code)));
     expect(status).toBe(400);
     expect(body.error.code).toBe("BAD_REQUEST");
+  });
+
+  it("lets the host remove a player from the lobby, whose next poll says why", async () => {
+    const { host, guests } = await setUpGame();
+    const res = await removePlayer(req({ targetId: guests[0].playerId }, host.token), params(host.code));
+    const { status, body } = await read<PlayerView>(res);
+    expect(status).toBe(200);
+    expect(body.data.players.map((p) => p.id)).not.toContain(guests[0].playerId);
+
+    const removed = await poll(host.code, guests[0].token);
+    expect(removed.status).toBe(401);
+    expect((await removed.json()).error.message).toBe("The host removed you from this room.");
+  });
+
+  it("only the host may remove players (403)", async () => {
+    const { host, guests } = await setUpGame();
+    const res = await removePlayer(req({ targetId: guests[1].playerId }, guests[0].token), params(host.code));
+    expect(res.status).toBe(403);
+  });
+
+  it("keeps a player removed mid-game at the table as a dead watcher", async () => {
+    const { host, guests } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+    await removePlayer(req({ targetId: guests[0].playerId }, host.token), params(host.code));
+
+    const view = await viewOf(host.code, guests[0].token);
+    expect(view.me.alive).toBe(false);
+    expect(view.events.at(-1)).toMatchObject({ kind: "removed", playerId: guests[0].playerId });
   });
 
   it("lets the host play again once the game is over", async () => {

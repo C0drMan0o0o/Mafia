@@ -3,6 +3,7 @@ import { fail, ok } from "./helpers";
 import { joinGame, leaveGame, markReady, playAgain, startGame, transferHost, updateSettings } from "./lobby";
 import { isNightComplete, resolveNight, submitNightAction } from "./night";
 import { enterNight, enterVote } from "./phases";
+import { removePlayer } from "./removal";
 import type { GameAction, GameContext, GameResult, GameState, PlayerId } from "./types";
 
 /**
@@ -73,6 +74,8 @@ export function applyAction(state: GameState, action: GameAction, ctx: GameConte
       return advancePhase(current, action.playerId, ctx.now);
     case "transferHost":
       return transferHost(current, action.playerId, action.newHostId);
+    case "removePlayer":
+      return removePlayer(current, action.playerId, action.targetId, ctx.now);
     case "vote":
       return castVote(current, action.playerId, action.choice, ctx.now);
     case "playAgain":
