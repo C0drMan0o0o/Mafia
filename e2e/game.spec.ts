@@ -1,0 +1,109 @@
+import { expect, phaseHeading, revealRole, seatTable, targetButton, test, type Player, type Role } from "./fixtures";
+
+/**
+ * A full four-player game: one each of mafia, doctor, detective and villager
+ * (the recommended setup for four). Roles are dealt at random, so the test
+ * reads each card and then plays the same script whoever got what:
+ * the mafia kill the villager, the detective finds the mafia, and the town
+ * votes them out.
+ */
+test("a full game, from dealing the cards to the village winning", async ({ newPhone }) => {
+  const { players } = await seatTable(newPhone, ["Alice", "Bruno", "Cara", "Dev"]);
+  const [host] = players;
+
+  await host.page.getByRole("button", { name: "Deal the cards" }).click();
+  for (const { page } of players) {
+    await expect(phaseHeading(page, "Roles dealt")).toBeVisible();
+  }
+
+  // Reveal: everyone reads their card and taps ready, then night falls.
+  const byRole = new Map<Role, Player>();
+  for (const player of players) {
+    byRole.set(await revealRole(player), player);
+  }
+  expect([...byRole.keys()].sort()).toEqual(["Detective", "Doctor", "Mafia", "Villager"]);
+  const mafia = byRole.get("Mafia")!;
+  const doctor = byRole.get("Doctor")!;
+  const detective = byRole.get("Detective")!;
+  const villager = byRole.get("Villager")!;
+
+  for (const { page } of players) {
+    await expect(phaseHeading(page, "Night 1")).toBeVisible();
+  }
+  await expect(villager.page.getByRole("heading", { name: "The town sleeps." })).toBeVisible();
+
+  // Night: the detective's answer comes straight back, only to them.
+  await targetButton(detective.page, mafia.name).click();
+  await expect(detective.page.getByText("Your findings")).toBeVisible();
+  await expect(detective.page.getByText("Mafia", { exact: true }).first()).toBeVisible();
+
+  await targetButton(doctor.page, doctor.name).click();
+  await targetButton(mafia.page, villager.name).click();
+
+  // Day: the night ends once everyone has acted, and the villager is dead.
+  for (const { page } of players) {
+    await expect(phaseHeading(page, "Day 1 · Talk")).toBeVisible();
+  }
+  await expect(villager.page.getByText("You were killed.")).toBeVisible();
+  for (const { page } of [mafia, doctor, detective]) {
+    await expect(page.getByText(`${villager.name} was killed.`)).toBeVisible();
+  }
+  await expect(villager.page.getByText("You are dead: listen, but say nothing.")).toBeVisible();
+
+  for (const { page } of [mafia, doctor, detective]) {
+    await page.getByRole("button", { name: "Ready to vote" }).click();
+  }
+
+  // Vote: two votes against the mafia beat one skip.
+  for (const { page } of players) {
+    await expect(phaseHeading(page, "Day 1 · Vote")).toBeVisible();
+  }
+  await expect(villager.page.getByRole("heading", { name: "The town is voting" })).toBeVisible();
+
+  await targetButton(doctor.page, mafia.name).click();
+  await targetButton(detective.page, mafia.name).click();
+  await mafia.page.getByRole("button", { name: "Skip", exact: true }).click();
+
+  for (const { page } of players) {
+    await expect(phaseHeading(page, "Game over")).toBeVisible();
+    await expect(page.getByText("The Village wins")).toBeVisible();
+  }
+  await expect(mafia.page.getByRole("heading", { name: "You lost" })).toBeVisible();
+  for (const { page } of [doctor, detective, villager]) {
+    await expect(page.getByRole("heading", { name: "You won" })).toBeVisible();
+  }
+
+  // Play again: the same table, everyone alive, goes back to the lobby.
+  await host.page.getByRole("button", { name: "Play again with this table" }).click();
+  for (const { page } of players) {
+    await expect(phaseHeading(page, "Lobby")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Seated at the table" })).toContainText("4 alive");
+  }
+  await expect(host.page.getByRole("button", { name: "Deal the cards" })).toBeEnabled();
+});
+
+test("the host can push the game along without waiting for anyone", async ({ newPhone }) => {
+  const { players } = await seatTable(newPhone, ["Alice", "Bruno", "Cara", "Dev"]);
+  const [host, guest] = players;
+
+  await host.page.getByRole("button", { name: "Deal the cards" }).click();
+  await expect(phaseHeading(host.page, "Roles dealt")).toBeVisible();
+
+  await host.page.getByRole("button", { name: "Start the night now" }).click();
+  await expect(phaseHeading(guest.page, "Night 1")).toBeVisible();
+
+  // Nobody has acted, so ending the night kills no one.
+  await host.page.getByRole("button", { name: "End the night" }).click();
+  await expect(phaseHeading(guest.page, "Day 1 · Talk")).toBeVisible();
+  await expect(guest.page.getByRole("region", { name: "The table" })).toContainText("4 alive");
+
+  await host.page.getByRole("button", { name: "End discussion and vote now" }).click();
+  await expect(phaseHeading(guest.page, "Day 1 · Vote")).toBeVisible();
+
+  // No votes cast, so closing the vote eliminates nobody and night falls again.
+  await host.page.getByRole("button", { name: "Close the vote" }).click();
+  await expect(phaseHeading(guest.page, "Night 2")).toBeVisible();
+
+  // Guests never get the host's controls.
+  await expect(guest.page.getByRole("button", { name: "End the night" })).toHaveCount(0);
+});
