@@ -188,7 +188,7 @@ function RulesSummary({ view }: { view: PlayerView }) {
 }
 
 /** Leaves the room. If the server refuses (say the game just started), the seat is kept. */
-function LeaveButton({ code, token }: { code: string; token: string | null }) {
+export function LeaveButton({ code, token }: { code: string; token: string | null }) {
   const router = useRouter();
   const [isLeaving, setIsLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

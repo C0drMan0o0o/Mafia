@@ -73,13 +73,21 @@ describe("createRoom / joinRoom", () => {
     expect(second.code).toBe("BBBB");
   });
 
-  it("reports room-not-found, name-taken and game-already-started", async () => {
+  it("reports room-not-found and name-taken", async () => {
     const deps = testDeps();
     await expectAppError(joinRoom(deps, "NOPE", "X"), "NOT_FOUND");
     const { host } = await fullLobby(deps);
     await expectAppError(joinRoom(deps, host.code, "guest 2"), "NAME_TAKEN");
+  });
+
+  it("gives a player who joins a game in progress a waiting seat that keeps working", async () => {
+    const deps = testDeps();
+    const { host } = await fullLobby(deps);
     await performAction(deps, host.code, host.token, (playerId) => ({ type: "start", playerId }));
-    await expectAppError(joinRoom(deps, host.code, "Late"), "GAME_STARTED");
+
+    const late = await joinRoom(deps, host.code, "Late");
+    expect(late.view.me.isWaiting).toBe(true);
+    expect((await getView(deps, host.code, late.token)).me.id).toBe(late.playerId);
   });
 });
 

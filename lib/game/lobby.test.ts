@@ -61,9 +61,21 @@ describe("join", () => {
     expect(errorCode(result)).toBe("NOT_ALLOWED");
   });
 
-  it("rejects joining after the game has started", () => {
-    const result = applyAction(started(lobbyWith(5)), { type: "join", playerId: "p9", name: "Late" }, ctx());
-    expect(errorCode(result)).toBe("GAME_STARTED");
+  it("puts a player who joins a game in progress on the waiting list, not at the table", () => {
+    const state = act(started(lobbyWith(5)), { type: "join", playerId: "p9", name: "Late" });
+    expect(state.waiting).toEqual([{ id: "p9", name: "Late" }]);
+    expect(state.players.map((p) => p.id)).not.toContain("p9");
+  });
+
+  it("refuses a name taken by a waiting player", () => {
+    const state = act(started(lobbyWith(5)), { type: "join", playerId: "p9", name: "Late" });
+    expect(errorCode(applyAction(state, { type: "join", playerId: "p10", name: "late" }, ctx()))).toBe("NAME_TAKEN");
+  });
+
+  it("counts waiting players towards the room's size", () => {
+    let state = started(lobbyWith(19));
+    state = act(state, { type: "join", playerId: "x1", name: "Late" });
+    expect(errorCode(applyAction(state, { type: "join", playerId: "x2", name: "Later" }, ctx()))).toBe("ROOM_FULL");
   });
 
   it("rejects a 21st player", () => {
@@ -102,6 +114,11 @@ describe("leave", () => {
   it("is not allowed once the game started", () => {
     const result = applyAction(started(lobbyWith(5)), { type: "leave", playerId: "p2" }, ctx());
     expect(errorCode(result)).toBe("WRONG_PHASE");
+  });
+
+  it("is allowed mid-game for a player still waiting for the next game", () => {
+    const waiting = act(started(lobbyWith(5)), { type: "join", playerId: "p9", name: "Late" });
+    expect(act(waiting, { type: "leave", playerId: "p9" }).waiting).toEqual([]);
   });
 });
 
@@ -228,6 +245,13 @@ describe("playAgain", () => {
     expect(next.investigations).toEqual([]);
     expect(next.winner).toBeNull();
     expect(toPlayerView(next, "p2", T0).knownRoles).toEqual({});
+  });
+
+  it("seats the players who joined during the game, after the rest of the table", () => {
+    const over = act(finished().over, { type: "join", playerId: "late", name: "Late" });
+    const next = act(over, again());
+    expect(next.waiting).toEqual([]);
+    expect(next.players.at(-1)).toEqual({ id: "late", name: "Late", role: null, alive: true });
   });
 
   it("deals roles again on the next start", () => {

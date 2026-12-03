@@ -5,12 +5,15 @@ import { continueOrFinish, enterNight, enterVote } from "./phases";
 import type { GameResult, GameState, PlayerId } from "./types";
 
 /**
- * Host only. In the lobby the player simply leaves the room. During a game
- * they are out, as if eliminated, so a player who has left the table or whose
- * phone has died can't hold the game up.
+ * Host only. In the lobby, or while waiting for the next game, the player
+ * simply leaves the room. During a game they are out, as if eliminated, so a
+ * player who has left the table or whose phone has died can't hold the game up.
  */
 export function removePlayer(state: GameState, hostId: PlayerId, targetId: PlayerId, now: number): GameResult {
   if (hostId !== state.hostId) return fail("NOT_HOST", "Only the host can remove players.");
+  if (state.waiting.some((w) => w.id === targetId)) {
+    return ok({ ...state, waiting: state.waiting.filter((w) => w.id !== targetId) });
+  }
   if (targetId === hostId) return fail("NOT_ALLOWED", "You can't remove yourself.");
   const target = findPlayer(state, targetId);
   if (!target) return fail("INVALID_TARGET", "That player isn't in this room.");

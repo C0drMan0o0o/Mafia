@@ -17,6 +17,7 @@ import type {
   PublicPlayer,
   Role,
   VoteView,
+  WaitingPlayer,
 } from "./types";
 
 /**
@@ -26,7 +27,11 @@ import type {
  */
 export function toPlayerView(state: GameState, viewerId: PlayerId, now: number): PlayerView {
   const viewer = findPlayer(state, viewerId);
-  if (!viewer) throw new Error(`Player ${viewerId} is not in room ${state.code}`);
+  if (!viewer) {
+    const waiting = state.waiting.find((w) => w.id === viewerId);
+    if (waiting) return waitingView(state, waiting, now);
+    throw new Error(`Player ${viewerId} is not in room ${state.code}`);
+  }
 
   return {
     code: state.code,
@@ -40,8 +45,10 @@ export function toPlayerView(state: GameState, viewerId: PlayerId, now: number):
       role: viewer.role,
       alive: viewer.alive,
       isHost: viewer.id === state.hostId,
+      isWaiting: false,
     },
     players: state.players.map((p) => toPublicPlayer(p, state.hostId)),
+    waiting: state.waiting,
     knownRoles: knownRolesFor(state, viewer),
     settings: state.settings,
     lobby: state.phase === "lobby" ? lobbyView(state) : null,
@@ -53,6 +60,32 @@ export function toPlayerView(state: GameState, viewerId: PlayerId, now: number):
       .map(({ targetId, round, isMafia }) => ({ targetId, round, isMafia })),
     events: state.events,
     winner: state.winner,
+  };
+}
+
+/**
+ * For a player waiting for the next game: who is at the table and nothing
+ * else. No roles, results, picks or votes, since they aren't in this game.
+ */
+function waitingView(state: GameState, me: WaitingPlayer, now: number): PlayerView {
+  return {
+    code: state.code,
+    phase: state.phase,
+    phaseEndsAt: null,
+    serverNow: now,
+    round: state.round,
+    me: { id: me.id, name: me.name, role: null, alive: false, isHost: false, isWaiting: true },
+    players: state.players.map((p) => toPublicPlayer(p, state.hostId)),
+    waiting: state.waiting,
+    knownRoles: {},
+    settings: state.settings,
+    lobby: null,
+    readyIds: [],
+    night: null,
+    vote: null,
+    investigations: [],
+    events: [],
+    winner: null,
   };
 }
 
