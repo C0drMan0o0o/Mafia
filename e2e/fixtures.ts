@@ -89,6 +89,13 @@ export function targetButton(page: Page, name: string) {
   return page.getByRole("button", { name: new RegExp(`^${name}`) });
 }
 
+/** Taps a night target, a name on the ballot or "Skip", then confirms it: nothing is sent before that. */
+export async function pick(page: Page, name: string) {
+  const choice = name === "Skip" ? page.getByRole("button", { name: "Skip", exact: true }) : targetButton(page, name);
+  await choice.click();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+}
+
 /**
  * The app's error notice. Next.js's route announcer is also an alert, and
  * holds the page title after a client-side navigation, so it's left out by id.

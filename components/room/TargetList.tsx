@@ -4,7 +4,10 @@ import type { PlayerView } from "@/lib/game/types";
 type Props = {
   view: PlayerView;
   targetIds: string[];
+  /** Highlighted: the pick being made, or the one already sent. */
   selectedId: string | null;
+  /** Marked with a dot: the pick the server has. */
+  confirmedId: string | null;
   isDisabled?: boolean;
   accent: string;
   onSelect: (playerId: string) => void;
@@ -13,7 +16,7 @@ type Props = {
 };
 
 /** Large, one-thumb list of players to choose from. */
-export function TargetList({ view, targetIds, selectedId, isDisabled, accent, onSelect, renderMeta }: Props) {
+export function TargetList({ view, targetIds, selectedId, confirmedId, isDisabled, accent, onSelect, renderMeta }: Props) {
   const targets = view.players.filter((p) => targetIds.includes(p.id));
   return (
     <ul className="space-y-2">
@@ -36,7 +39,7 @@ export function TargetList({ view, targetIds, selectedId, isDisabled, accent, on
               </span>
               <span className="flex items-center gap-2 text-sm text-ash">
                 {renderMeta?.(p.id)}
-                {isSelected && <span aria-hidden className="text-bone">●</span>}
+                {p.id === confirmedId && <span aria-hidden className="text-bone">●</span>}
               </span>
             </button>
           </li>
