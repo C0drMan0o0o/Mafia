@@ -7,6 +7,7 @@ import type { RoomHandle } from "@/lib/client/useRoom";
 import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
 import { HostAdvance } from "./HostAdvance";
+import { NarratorNote } from "./Narrator";
 import { TargetList } from "./TargetList";
 
 type Props = { view: PlayerView; room: RoomHandle };
@@ -44,6 +45,14 @@ function NightProgress({ yetToAct }: { yetToAct: number }) {
 }
 
 function NightBody({ view, room, night }: RoleProps) {
+  if (view.me.isNarrator) {
+    return (
+      <NarratorNote title="The town sleeps">
+        The night plays out on the players&apos; phones. Dawn breaks once the mafia, doctors and detectives have all
+        acted.
+      </NarratorNote>
+    );
+  }
   if (!view.me.alive) return <DeadWatcher />;
 
   switch (night.myRole) {

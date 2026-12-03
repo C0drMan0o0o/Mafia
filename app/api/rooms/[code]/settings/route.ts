@@ -9,6 +9,7 @@ const settingsSchema = z.strictObject({
   doctorCanSelfProtect: z.boolean().optional(),
   doctorCanRepeatProtect: z.boolean().optional(),
   revealRoleOnElimination: z.boolean().optional(),
+  hostIsNarrator: z.boolean().optional(),
   timersEnabled: z.boolean().optional(),
   durations: z.strictObject({ night: seconds, discussion: seconds, vote: seconds }).partial().optional(),
 });

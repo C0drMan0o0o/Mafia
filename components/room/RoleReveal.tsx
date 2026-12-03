@@ -7,6 +7,7 @@ import { ROLE_INFO } from "@/lib/client/roles";
 import type { RoomHandle } from "@/lib/client/useRoom";
 import { Button } from "@/components/ui/Button";
 import { HostAdvance } from "./HostAdvance";
+import { NarratorNote } from "./Narrator";
 import { notYet, WaitingOn } from "./WaitingOn";
 
 type Props = { view: PlayerView; room: RoomHandle };
@@ -15,6 +16,7 @@ type Props = { view: PlayerView; room: RoomHandle };
 export function RoleReveal({ view, room }: Props) {
   const [isFaceUp, setIsFaceUp] = useState(false);
   const [hasSeen, setHasSeen] = useState(false);
+  if (view.me.isNarrator) return <NarratorReveal view={view} room={room} />;
   const role = view.me.role;
   if (!role) return null;
   const info = ROLE_INFO[role];
@@ -71,21 +73,49 @@ export function RoleReveal({ view, room }: Props) {
         >
           {isReady ? "Ready — waiting for others" : "I've seen my role"}
         </Button>
-        <p className="text-center text-xs text-ash">
-          {view.readyIds.length} of {view.players.length} ready · night falls when everyone is
-          {view.phaseEndsAt !== null && ", or when time is up"}
-        </p>
-        <WaitingOn view={view} ids={notYet(view.players, view.readyIds)} className="text-center" />
+        <RevealProgress view={view} />
       </div>
 
-      <div className="w-full">
-        <HostAdvance
-          view={view}
-          room={room}
-          label="Start the night now"
-          hint="Anyone not ready yet can still hold the role chip to check their role."
-        />
-      </div>
+      <StartNightNow view={view} room={room} />
+    </div>
+  );
+}
+
+/** No card for the narrator: just who has seen theirs, and the button to start the night. */
+function NarratorReveal({ view, room }: Props) {
+  return (
+    <div className="space-y-5 pt-2">
+      <NarratorNote title="Cards are being dealt">
+        Everyone else is looking at their card. Night falls once they&apos;ve all seen it. Your sheet of every
+        player&apos;s role is below.
+      </NarratorNote>
+      <RevealProgress view={view} />
+      <StartNightNow view={view} room={room} />
+    </div>
+  );
+}
+
+function RevealProgress({ view }: { view: PlayerView }) {
+  return (
+    <>
+      <p className="text-center text-xs text-ash">
+        {view.readyIds.length} of {view.players.length} ready · night falls when everyone is
+        {view.phaseEndsAt !== null && ", or when time is up"}
+      </p>
+      <WaitingOn view={view} ids={notYet(view.players, view.readyIds)} className="text-center" />
+    </>
+  );
+}
+
+function StartNightNow({ view, room }: Props) {
+  return (
+    <div className="w-full">
+      <HostAdvance
+        view={view}
+        room={room}
+        label="Start the night now"
+        hint="Anyone not ready yet can still hold the role chip to check their role."
+      />
     </div>
   );
 }

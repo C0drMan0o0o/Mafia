@@ -11,7 +11,7 @@ type Props = { view: PlayerView; room: RoomHandle };
 /** Host only: hand the host controls to another player, with a confirm step. Roles don't change. */
 export function HostTransfer({ view, room }: Props) {
   const [pendingId, setPendingId] = useState<string | null>(null);
-  if (!view.me.isHost) return null;
+  if (!view.me.isHost || view.narrator) return null;
 
   const others = view.players.filter((p) => p.id !== view.me.id);
   const pending = others.find((p) => p.id === pendingId) ?? null;

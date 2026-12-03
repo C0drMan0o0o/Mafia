@@ -4,12 +4,14 @@ import { nightRoleOf, validNightTargets, yetToActTonight } from "./night";
 import {
   balanceHint,
   effectiveRoleCounts,
+  playersToDeal,
   validateSetup,
   villagerCount,
 } from "./setup";
 import type {
   GameState,
   LobbyView,
+  Narrator,
   NightView,
   Player,
   PlayerId,
@@ -26,6 +28,7 @@ import type {
  * as `serverNow` so clients can correct countdowns for their own clock.
  */
 export function toPlayerView(state: GameState, viewerId: PlayerId, now: number): PlayerView {
+  if (state.narrator?.id === viewerId) return narratorView(state, state.narrator, now);
   const viewer = findPlayer(state, viewerId);
   if (!viewer) {
     const waiting = state.waiting.find((w) => w.id === viewerId);
@@ -46,9 +49,11 @@ export function toPlayerView(state: GameState, viewerId: PlayerId, now: number):
       alive: viewer.alive,
       isHost: viewer.id === state.hostId,
       isWaiting: false,
+      isNarrator: false,
     },
     players: state.players.map((p) => toPublicPlayer(p, state.hostId)),
     waiting: state.waiting,
+    narrator: state.narrator,
     knownRoles: knownRolesFor(state, viewer),
     settings: state.settings,
     lobby: state.phase === "lobby" ? lobbyView(state) : null,
@@ -74,9 +79,10 @@ function waitingView(state: GameState, me: WaitingPlayer, now: number): PlayerVi
     phaseEndsAt: null,
     serverNow: now,
     round: state.round,
-    me: { id: me.id, name: me.name, role: null, alive: false, isHost: false, isWaiting: true },
+    me: { id: me.id, name: me.name, role: null, alive: false, isHost: false, isWaiting: true, isNarrator: false },
     players: state.players.map((p) => toPublicPlayer(p, state.hostId)),
     waiting: state.waiting,
+    narrator: state.narrator,
     knownRoles: {},
     settings: state.settings,
     lobby: null,
@@ -86,6 +92,44 @@ function waitingView(state: GameState, me: WaitingPlayer, now: number): PlayerVi
     investigations: [],
     events: [],
     winner: null,
+  };
+}
+
+/**
+ * For a host who narrates: every player's role and the public state of each
+ * phase, but no card, night action or ballot of their own.
+ */
+function narratorView(state: GameState, me: Narrator, now: number): PlayerView {
+  return {
+    code: state.code,
+    phase: state.phase,
+    phaseEndsAt: state.phaseEndsAt,
+    serverNow: now,
+    round: state.round,
+    me: {
+      id: me.id,
+      name: me.name,
+      role: null,
+      alive: false,
+      isHost: me.id === state.hostId,
+      isWaiting: false,
+      isNarrator: true,
+    },
+    players: state.players.map((p) => toPublicPlayer(p, state.hostId)),
+    waiting: state.waiting,
+    narrator: state.narrator,
+    knownRoles: Object.fromEntries(state.players.flatMap((p) => (p.role ? [[p.id, p.role]] : []))),
+    settings: state.settings,
+    lobby: null,
+    readyIds: state.phase === "reveal" || state.phase === "day" ? state.readyIds : [],
+    night:
+      state.phase === "night"
+        ? { myRole: null, myTargetId: null, validTargetIds: [], mafiaVotes: null, yetToAct: yetToActTonight(state).length }
+        : null,
+    vote: state.phase === "vote" ? { votes: state.votes, myVote: null, validTargetIds: [] } : null,
+    investigations: [],
+    events: state.events,
+    winner: state.winner,
   };
 }
 
@@ -120,9 +164,9 @@ export function knownRolesFor(state: GameState, viewer: Player): Partial<Record<
 }
 
 function lobbyView(state: GameState): LobbyView {
-  const playerCount = state.players.length;
+  const playerCount = playersToDeal(state);
   const counts = effectiveRoleCounts(state);
-  const issues = validateSetup(playerCount, counts);
+  const issues = validateSetup(playerCount, counts, state.settings.hostIsNarrator);
   const custom = state.settings.customRoleCounts;
   const warnings =
     custom && custom.playerCountWhenSet !== playerCount

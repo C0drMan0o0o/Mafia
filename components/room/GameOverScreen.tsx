@@ -83,6 +83,7 @@ type ResultProps = { view: PlayerView; winner: Team; winners: PublicPlayer[]; di
 function ResultCard({ view, winner, winners, didIWin }: ResultProps) {
   const style = TEAM_STYLE[winner];
   const names = winners.map((p) => (p.id === view.me.id ? `${p.name} (you)` : p.name)).join(", ");
+  const headline = view.me.isNarrator ? "You narrated" : didIWin ? "You won" : "You lost";
 
   return (
     <section
@@ -90,8 +91,8 @@ function ResultCard({ view, winner, winners, didIWin }: ResultProps) {
     >
       <div aria-hidden className={`absolute inset-x-0 -top-24 mx-auto size-64 rounded-full blur-3xl ${style.glow}`} />
       <p className="text-[0.7rem] font-semibold uppercase tracking-[0.35em] text-ash">Game over</p>
-      <h2 className={`mt-2 font-display text-6xl italic ${didIWin ? "text-brass" : "text-ash"}`}>
-        {didIWin ? "You won" : "You lost"}
+      <h2 className={`mt-2 font-display text-6xl italic ${didIWin || view.me.isNarrator ? "text-brass" : "text-ash"}`}>
+        {headline}
       </h2>
       <p className={`mt-4 font-display text-3xl ${style.tone}`}>{style.headline}</p>
       <p className="mx-auto mt-2 max-w-xs text-sm text-parchment">{winReason(view, winner)}</p>

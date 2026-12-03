@@ -1,6 +1,6 @@
 "use client";
 
-import { DURATION_LIMITS } from "@/lib/game/constants";
+import { DURATION_LIMITS, MIN_PLAYERS } from "@/lib/game/constants";
 import type { Durations, PlayerView, SettingsPatch } from "@/lib/game/types";
 import { api } from "@/lib/client/api";
 import { formatClock } from "@/lib/client/countdown";
@@ -26,6 +26,12 @@ export function RuleSettings({ view, room }: Props) {
   return (
     <Panel eyebrow="Host · House rules">
       <div className="divide-y divide-bone/5">
+        <Toggle
+          label="Narrate instead of playing"
+          description={`You won't be dealt a card, and you'll see everyone's role. Needs ${MIN_PLAYERS + 1} people, you included.`}
+          checked={s.hostIsNarrator}
+          onChange={(v) => update({ hostIsNarrator: v })}
+        />
         <Toggle
           label="Doctor can self-protect"
           checked={s.doctorCanSelfProtect}

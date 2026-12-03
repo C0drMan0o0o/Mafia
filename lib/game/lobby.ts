@@ -1,8 +1,8 @@
 import { DEFAULT_SETTINGS, DURATION_LIMITS, MAX_NAME_LENGTH, MAX_PLAYERS } from "./constants";
-import { fail, findPlayer, livingPlayers, ok } from "./helpers";
+import { fail, findPlayer, livingPlayers, ok, roomMembers } from "./helpers";
 import { enterNight, enterReveal } from "./phases";
 import { assignRoles } from "./roles";
-import { effectiveRoleCounts, roleCountRangeErrors, validateSetup } from "./setup";
+import { effectiveRoleCounts, playersToDeal, roleCountRangeErrors, validateSetup } from "./setup";
 import type { Durations, GameResult, GameState, PlayerId, Settings, SettingsPatch } from "./types";
 
 export function createGame(code: string, hostId: PlayerId, hostName: string): GameResult {
@@ -13,6 +13,7 @@ export function createGame(code: string, hostId: PlayerId, hostName: string): Ga
     hostId,
     players: [{ id: hostId, name, role: null, alive: true }],
     waiting: [],
+    narrator: null,
     settings: DEFAULT_SETTINGS,
     phase: "lobby",
     phaseEndsAt: null,
@@ -34,7 +35,7 @@ export function createGame(code: string, hostId: PlayerId, hostName: string): Ga
 export function joinGame(state: GameState, playerId: PlayerId, rawName: string): GameResult {
   const name = normalizeName(rawName);
   if (name === null) return fail("INVALID_NAME", nameRules());
-  const everyone = [...state.players, ...state.waiting];
+  const everyone = roomMembers(state);
   if (everyone.length >= MAX_PLAYERS) return fail("ROOM_FULL", `Rooms hold at most ${MAX_PLAYERS} players.`);
   if (everyone.some((p) => p.id === playerId)) return fail("NOT_ALLOWED", "You are already in this room.");
   if (everyone.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
@@ -62,6 +63,9 @@ export function leaveGame(state: GameState, playerId: PlayerId): GameResult {
 /** The host hands their controls to another player. Allowed in any phase; roles are untouched. */
 export function transferHost(state: GameState, playerId: PlayerId, newHostId: PlayerId): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can pass on hosting.");
+  if (state.narrator) {
+    return fail("NOT_ALLOWED", "The narrator stays host until the table is back in the lobby.");
+  }
   if (newHostId === playerId) return fail("NOT_ALLOWED", "You are already the host.");
   if (!findPlayer(state, newHostId)) return fail("INVALID_TARGET", "That player isn't in this room.");
   return ok({ ...state, hostId: newHostId });
@@ -85,19 +89,23 @@ export function updateSettings(state: GameState, playerId: PlayerId, patch: Sett
     if (errors.length > 0) return fail("INVALID_SETTINGS", errors.join(" "));
   }
 
-  const settings: Settings = {
+  const rules: Settings = {
     ...state.settings,
     doctorCanSelfProtect: patch.doctorCanSelfProtect ?? state.settings.doctorCanSelfProtect,
     doctorCanRepeatProtect: patch.doctorCanRepeatProtect ?? state.settings.doctorCanRepeatProtect,
     revealRoleOnElimination: patch.revealRoleOnElimination ?? state.settings.revealRoleOnElimination,
+    hostIsNarrator: patch.hostIsNarrator ?? state.settings.hostIsNarrator,
     timersEnabled: patch.timersEnabled ?? state.settings.timersEnabled,
     durations: { ...state.settings.durations, ...patch.durations },
+  };
+  const settings: Settings = {
+    ...rules,
     customRoleCounts:
       patch.roleCounts === undefined
         ? state.settings.customRoleCounts
         : patch.roleCounts === null
           ? null
-          : { counts: patch.roleCounts, playerCountWhenSet: state.players.length },
+          : { counts: patch.roleCounts, playerCountWhenSet: playersToDeal({ ...state, settings: rules }) },
   };
   return ok({ ...state, settings });
 }
@@ -118,7 +126,11 @@ function durationRangeErrors(durations: Partial<Durations>): string[] {
   });
 }
 
-/** Re-validates on the server, deals roles and opens the role-reveal phase. */
+/**
+ * Re-validates on the server, deals roles and opens the role-reveal phase. A
+ * host who narrates leaves the table's players for the game, so no card,
+ * night action, vote or win condition ever counts them.
+ */
 export function startGame(
   state: GameState,
   playerId: PlayerId,
@@ -127,13 +139,21 @@ export function startGame(
 ): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start the game.");
   if (state.phase !== "lobby") return fail("GAME_STARTED", "The game has already started.");
+  const isNarrated = state.settings.hostIsNarrator;
   const counts = effectiveRoleCounts(state);
-  const errors = validateSetup(state.players.length, counts);
+  const errors = validateSetup(playersToDeal(state), counts, isNarrated);
   if (errors.length > 0) return fail("INVALID_SETUP", errors.join(" "));
 
+  const host = findPlayer(state, state.hostId);
+  const narrator = isNarrated && host ? { id: host.id, name: host.name } : null;
   const dealt: GameState = {
     ...resetGameFields(state),
-    players: assignRoles(state.players, counts, random),
+    narrator,
+    players: assignRoles(
+      state.players.filter((p) => p.id !== narrator?.id),
+      counts,
+      random,
+    ),
   };
   return ok(enterReveal(dealt, now));
 }
@@ -150,8 +170,9 @@ export function markReady(state: GameState, playerId: PlayerId, now: number): Ga
 
 /**
  * Host only, at any point in a game: "Play again" once it is over, "Restart"
- * before then. Back to the lobby with the same players and settings, and
- * anyone who joined during the game takes their seat.
+ * before then. Back to the lobby with the same players and settings: the
+ * narrator, if any, sits back down first, and anyone who joined during the
+ * game takes their seat after the table.
  */
 export function playAgain(state: GameState, playerId: PlayerId): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start a new game.");
@@ -161,10 +182,12 @@ export function playAgain(state: GameState, playerId: PlayerId): GameResult {
     phase: "lobby",
     phaseEndsAt: null,
     players: [
-      ...state.players.map((p) => ({ ...p, role: null, alive: true })),
-      ...state.waiting.map(({ id, name }) => ({ id, name, role: null, alive: true })),
-    ],
+      ...(state.narrator ? [state.narrator] : []),
+      ...state.players,
+      ...state.waiting,
+    ].map(({ id, name }) => ({ id, name, role: null, alive: true })),
     waiting: [],
+    narrator: null,
   });
 }
 

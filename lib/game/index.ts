@@ -4,6 +4,7 @@ export * from "./constants";
 export { advanceIfExpired, applyAction } from "./reducer";
 export { createGame, normalizeName } from "./lobby";
 export { toPlayerView } from "./view";
+export { roomMembers } from "./helpers";
 export {
   balanceHint,
   recommendedRoleCounts,

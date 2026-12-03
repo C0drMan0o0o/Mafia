@@ -23,9 +23,14 @@ export function villagerCount(playerCount: number, counts: RoleCounts): number {
   return playerCount - counts.mafia - counts.doctor - counts.detective;
 }
 
+/** In the lobby: how many players would be dealt a card. A host who narrates doesn't get one. */
+export function playersToDeal(state: GameState): number {
+  return state.players.length - (state.settings.hostIsNarrator ? 1 : 0);
+}
+
 /** The counts that would be used if the game started right now. */
 export function effectiveRoleCounts(state: GameState): RoleCounts {
-  return state.settings.customRoleCounts?.counts ?? recommendedRoleCounts(state.players.length);
+  return state.settings.customRoleCounts?.counts ?? recommendedRoleCounts(playersToDeal(state));
 }
 
 /** Absolute range checks that do not depend on the player count. */
@@ -43,12 +48,17 @@ export function roleCountRangeErrors(counts: RoleCounts): string[] {
 
 /**
  * Every reason the game cannot start with these counts. Empty means valid.
+ * `playerCount` is the players who get a card; a narrating host is on top.
  * This runs on the server for `start`, and its messages are shown in the lobby.
  */
-export function validateSetup(playerCount: number, counts: RoleCounts): string[] {
+export function validateSetup(playerCount: number, counts: RoleCounts, hasNarrator = false): string[] {
   const errors = roleCountRangeErrors(counts);
   if (playerCount < MIN_PLAYERS) {
-    errors.push(`Need at least ${MIN_PLAYERS} players (currently ${playerCount}).`);
+    errors.push(
+      hasNarrator
+        ? `Need at least ${MIN_PLAYERS + 1} people, including the narrator (currently ${playerCount + 1}).`
+        : `Need at least ${MIN_PLAYERS} players (currently ${playerCount}).`,
+    );
   }
   const special = counts.mafia + counts.doctor + counts.detective;
   if (special > playerCount) {
