@@ -20,6 +20,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 
 - **A role card nobody else can read.** Each player taps a face-down card to see their role and taps again to hide it; mafia see their partners on it. Later, a press-and-hold chip in the header shows it again.
 - **Night on everyone's phone.** Mafia, doctors and detectives act from their own screens. Mafia see each other's picks beside every target and are told when they're split, detectives get their answer straight away, and everyone else sees "The town sleeps".
+- **Every pick is confirmed.** Tapping a player at night or on the ballot (or Skip) only selects them; nothing is sent until the player taps Confirm, and Cancel drops the selection. A pick already sent stays marked until a new one is confirmed.
 - **Results as cards.** Each night and vote result is announced to the table, and the player it's about reads it in the second person ("You were saved", "You were voted out").
 - **Discussion, then a public vote.** The vote opens once every living player taps "Ready to vote". Votes are visible while voting and can be changed until the vote closes.
 - **See who you're waiting for.** The reveal, the discussion and the vote name the players who haven't tapped yet. At night only a count is shown, since names would give the roles away; the mafia count as waiting until they agree on a target.

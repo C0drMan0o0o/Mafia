@@ -8,7 +8,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
 import { HostAdvance } from "./HostAdvance";
 import { NarratorNote } from "./Narrator";
-import { TargetList } from "./TargetList";
+import { PickTargets } from "./ConfirmPick";
 
 type Props = { view: PlayerView; room: RoomHandle };
 type RoleProps = Props & { night: NightView };
@@ -101,13 +101,14 @@ function MafiaNight({ view, room, night }: RoleProps) {
           You&apos;re split. Agree on one target: the night won&apos;t end until most of you do.
         </p>
       )}
-      <TargetList
+      <PickTargets
         view={view}
         targetIds={night.validTargetIds}
-        selectedId={night.myTargetId}
-        isDisabled={room.isPending}
+        confirmedId={night.myTargetId}
+        isPending={room.isPending}
         accent={`${ROLE_INFO.mafia.accent} border-ember`}
-        onSelect={act}
+        promptFor={(name) => `Choose ${name} as tonight's target?`}
+        onConfirm={act}
         renderMeta={(id) => {
           const pickers = pickersOf(id);
           return pickers.length > 0 ? <span className="text-ember">{pickers.join(", ")}</span> : null;
@@ -131,13 +132,14 @@ function DoctorNight({ view, room, night }: RoleProps) {
       title={<span className={ROLE_INFO.doctor.tone}>Who will you protect?</span>}
     >
       <p className="mb-4 text-sm text-ash">{rules.join(" ")}</p>
-      <TargetList
+      <PickTargets
         view={view}
         targetIds={night.validTargetIds}
-        selectedId={night.myTargetId}
-        isDisabled={room.isPending}
+        confirmedId={night.myTargetId}
+        isPending={room.isPending}
         accent={`${ROLE_INFO.doctor.accent} border-moss`}
-        onSelect={act}
+        promptFor={(name) => `Protect ${name} tonight?`}
+        onConfirm={act}
       />
       {night.myTargetId && <p className="mt-4 text-xs text-ash">Protected. You can change your mind until dawn.</p>}
     </Panel>
@@ -158,13 +160,14 @@ function DetectiveNight({ view, room, night }: RoleProps) {
           title={<span className={ROLE_INFO.detective.tone}>Who will you investigate?</span>}
         >
           <p className="mb-4 text-sm text-ash">One investigation per night. Choose carefully.</p>
-          <TargetList
+          <PickTargets
             view={view}
             targetIds={night.validTargetIds}
-            selectedId={null}
-            isDisabled={room.isPending}
+            confirmedId={null}
+            isPending={room.isPending}
             accent={`${ROLE_INFO.detective.accent} border-steel`}
-            onSelect={act}
+            promptFor={(name) => `Investigate ${name}? You only get one investigation a night.`}
+            onConfirm={act}
           />
         </Panel>
       )}

@@ -1,11 +1,12 @@
 "use client";
 
-import type { PlayerView, VoteChoice } from "@/lib/game/types";
+import type { PlayerView, VoteChoice, VoteView } from "@/lib/game/types";
 import { api } from "@/lib/client/api";
 import type { RoomHandle } from "@/lib/client/useRoom";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
+import { ConfirmPick, useDraftPick } from "./ConfirmPick";
 import { HostAdvance } from "./HostAdvance";
 import { NarratorNote } from "./Narrator";
 import { CaseFile } from "./NightScreen";
@@ -75,7 +76,18 @@ function Vote({ view, room }: Props) {
   if (!vote) return null;
   if (view.me.isNarrator) return <NarratorVote view={view} />;
   if (!view.me.alive) return <DeadVoteNotice view={view} />;
-  const cast = (choice: VoteChoice) => room.perform((token) => api.vote(view.code, token, choice));
+  return <Ballot view={view} room={room} vote={vote} />;
+}
+
+/** Tapping a name or Skip only selects it; the vote is cast once the player confirms. */
+function Ballot({ view, room, vote }: Props & { vote: VoteView }) {
+  const pick = useDraftPick(vote.myVote);
+  const pendingChoice = pick.pendingId;
+  const confirm = async () => {
+    if (!pendingChoice) return;
+    const isCast = await room.perform((token) => api.vote(view.code, token, pendingChoice));
+    if (isCast) pick.clear();
+  };
   const nameOf = (id: string) => (id === view.me.id ? "you" : (view.players.find((p) => p.id === id)?.name ?? "?"));
   const votersFor = (choice: VoteChoice) =>
     Object.entries(vote.votes)
@@ -90,19 +102,20 @@ function Vote({ view, room }: Props) {
       <TargetList
         view={view}
         targetIds={vote.validTargetIds}
-        selectedId={vote.myVote === "skip" ? null : vote.myVote}
+        selectedId={pick.shownId === "skip" ? null : pick.shownId}
+        confirmedId={vote.myVote === "skip" ? null : vote.myVote}
         isDisabled={room.isPending}
         accent="border-brass bg-brass/10"
-        onSelect={cast}
+        onSelect={pick.choose}
         renderMeta={(id) => <VoteTally names={votersFor(id)} />}
       />
       <button
         type="button"
         disabled={room.isPending}
-        aria-pressed={vote.myVote === "skip"}
-        onClick={() => cast("skip")}
+        aria-pressed={pick.shownId === "skip"}
+        onClick={() => pick.choose("skip")}
         className={`mt-3 flex min-h-14 w-full items-center justify-between rounded-xl border border-dashed px-4 transition active:scale-[0.98] disabled:active:scale-100 ${
-          vote.myVote === "skip"
+          pick.shownId === "skip"
             ? "border-brass bg-brass/10 text-bone"
             : "border-bone/20 text-parchment hover:border-bone/40"
         }`}
@@ -110,6 +123,14 @@ function Vote({ view, room }: Props) {
         <span className="text-lg">Skip</span>
         <VoteTally names={skippers} />
       </button>
+      {pendingChoice && (
+        <ConfirmPick
+          prompt={pendingChoice === "skip" ? "Skip this vote?" : `Vote to eliminate ${nameOf(pendingChoice)}?`}
+          isPending={room.isPending}
+          onCancel={pick.clear}
+          onConfirm={confirm}
+        />
+      )}
       <p className="mt-4 text-xs text-ash">
         Votes are public. A tie, or skip matching the leader, eliminates nobody. You can change your vote until everyone
         has voted.
