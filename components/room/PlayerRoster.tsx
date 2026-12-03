@@ -19,12 +19,28 @@ export function PlayerRoster({ view, title = "The table" }: Props) {
       </h2>
       <ul className="flex flex-wrap gap-2">
         {alive.map((p) => (
-          <PlayerChip key={p.id} name={p.name} isMe={p.id === view.me.id} isHost={p.isHost} role={roles[p.id]} />
+          <PlayerChip
+            key={p.id}
+            name={p.name}
+            isMe={p.id === view.me.id}
+            isHost={p.isHost}
+            isNarrator={p.isHost && view.phase === "lobby" && view.settings.hostIsNarrator}
+            role={roles[p.id]}
+          />
         ))}
         {dead.map((p) => (
           <PlayerChip key={p.id} name={p.name} isMe={p.id === view.me.id} isDead role={roles[p.id]} />
         ))}
       </ul>
+      {view.narrator && (
+        <p className="mt-3 text-xs text-ash">
+          Narrated by{" "}
+          <span className="text-parchment">
+            {view.narrator.name}
+            {view.narrator.id === view.me.id && " (you)"}
+          </span>
+        </p>
+      )}
       {view.waiting.length > 0 && (
         <p className="mt-3 text-xs text-ash">
           Joining the next game:{" "}
@@ -37,9 +53,9 @@ export function PlayerRoster({ view, title = "The table" }: Props) {
   );
 }
 
-type ChipProps = { name: string; isMe: boolean; isHost?: boolean; isDead?: boolean; role?: Role };
+type ChipProps = { name: string; isMe: boolean; isHost?: boolean; isNarrator?: boolean; isDead?: boolean; role?: Role };
 
-function PlayerChip({ name, isMe, isHost, isDead, role }: ChipProps) {
+function PlayerChip({ name, isMe, isHost, isNarrator, isDead, role }: ChipProps) {
   const roleInfo = role ? ROLE_INFO[role] : null;
   return (
     <li
@@ -50,6 +66,7 @@ function PlayerChip({ name, isMe, isHost, isDead, role }: ChipProps) {
       {isHost && <span aria-label="host" title="Host" className="text-brass">♛</span>}
       <span>{name}</span>
       {isMe && <span className="text-[0.65rem] uppercase tracking-wider text-brass no-underline">you</span>}
+      {isNarrator && <span className="text-[0.65rem] uppercase tracking-wider text-ash">narrator</span>}
       {roleInfo && <span className={`text-[0.65rem] font-semibold uppercase tracking-wider no-underline ${roleInfo.tone}`}>{roleInfo.label}</span>}
       {isDead && <span className="sr-only">(dead)</span>}
     </li>

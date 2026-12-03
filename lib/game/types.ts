@@ -43,6 +43,8 @@ export interface Settings {
   doctorCanSelfProtect: boolean;
   doctorCanRepeatProtect: boolean;
   revealRoleOnElimination: boolean;
+  /** The host runs the game instead of playing: no card, and they see every role. */
+  hostIsNarrator: boolean;
   /** When false, phases have no deadline: they end once everyone has acted, or when the host moves on. */
   timersEnabled: boolean;
   durations: Durations;
@@ -57,6 +59,12 @@ export interface Player {
 
 /** Joined while a game was running: dealt in at the next game, and sees nothing of this one. */
 export interface WaitingPlayer {
+  id: PlayerId;
+  name: string;
+}
+
+/** A host who narrates: in the room and still host, but holding no card, so not one of the game's players. */
+export interface Narrator {
   id: PlayerId;
   name: string;
 }
@@ -112,6 +120,8 @@ export interface GameState {
   players: Player[];
   /** Always empty in the lobby: waiting players join the table when it returns there. */
   waiting: WaitingPlayer[];
+  /** Set from the deal until the table is back in the lobby, when the narrator takes their seat again. */
+  narrator: Narrator | null;
   settings: Settings;
   phase: Phase;
   /** Epoch ms. Whichever request arrives after this moves the game on; null when the phase has no deadline. */
@@ -157,6 +167,7 @@ export interface SettingsPatch {
   doctorCanSelfProtect?: boolean;
   doctorCanRepeatProtect?: boolean;
   revealRoleOnElimination?: boolean;
+  hostIsNarrator?: boolean;
   timersEnabled?: boolean;
   /** Seconds; only the lengths given change. */
   durations?: Partial<Durations>;
@@ -236,10 +247,20 @@ export interface PlayerView {
   /** The server's clock (epoch ms) when this view was built. */
   serverNow: number;
   round: number;
-  me: { id: PlayerId; name: string; role: Role | null; alive: boolean; isHost: boolean; isWaiting: boolean };
+  me: {
+    id: PlayerId;
+    name: string;
+    role: Role | null;
+    alive: boolean;
+    isHost: boolean;
+    isWaiting: boolean;
+    isNarrator: boolean;
+  };
   players: PublicPlayer[];
   /** Players who joined mid-game and will be dealt in at the next game. */
   waiting: WaitingPlayer[];
+  /** Who is narrating this game; null in the lobby and when the host plays. */
+  narrator: Narrator | null;
   /** Roles this viewer is allowed to know, keyed by player id. */
   knownRoles: Partial<Record<PlayerId, Role>>;
   settings: Settings;

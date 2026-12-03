@@ -38,6 +38,11 @@ export function PhaseHeader({ view, clockOffset }: Props) {
         <div className="flex shrink-0 items-center gap-3">
           <Countdown endsAt={view.phaseEndsAt} clockOffset={clockOffset} />
           {view.me.role && view.phase !== "over" && <RolePeek view={view} />}
+          {view.me.isNarrator && (
+            <span className="rounded-full border border-brass/40 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-brass">
+              Narrator
+            </span>
+          )}
         </div>
       </div>
       <p className="mt-3 truncate font-display text-4xl leading-tight text-bone" aria-label={`You are ${view.me.name}`}>

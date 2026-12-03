@@ -44,6 +44,7 @@ describe("toPlayerView role secrecy", () => {
       alive: true,
       isHost: true,
       isWaiting: false,
+      isNarrator: false,
     });
     expect(toPlayerView(game(), "p5", T0).me.isHost).toBe(false);
   });
@@ -296,7 +297,7 @@ describe("waiting view", () => {
   it("shows a player who joined mid-game who is at the table, and nothing of the game", () => {
     const view = toPlayerView(midGame(), "late", T0);
 
-    expect(view.me).toEqual({ id: "late", name: "Late", role: null, alive: false, isHost: false, isWaiting: true });
+    expect(view.me).toEqual({ id: "late", name: "Late", role: null, alive: false, isHost: false, isWaiting: true, isNarrator: false });
     expect(view.players.map((p) => p.id)).toEqual(["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]);
     expect(view.knownRoles).toEqual({});
     expect(view.events).toEqual([]);

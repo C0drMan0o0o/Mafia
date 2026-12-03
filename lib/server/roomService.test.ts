@@ -89,6 +89,21 @@ describe("createRoom / joinRoom", () => {
     expect(late.view.me.isWaiting).toBe(true);
     expect((await getView(deps, host.code, late.token)).me.id).toBe(late.playerId);
   });
+
+  it("keeps a narrating host's seat once the cards are dealt without them", async () => {
+    const deps = testDeps();
+    const { host } = await fullLobby(deps);
+    await performAction(deps, host.code, host.token, (playerId) => ({
+      type: "updateSettings",
+      playerId,
+      patch: { hostIsNarrator: true },
+    }));
+    await performAction(deps, host.code, host.token, (playerId) => ({ type: "start", playerId }));
+
+    const view = await getView(deps, host.code, host.token);
+    expect(view.me).toMatchObject({ id: host.playerId, isHost: true, isNarrator: true });
+    expect(Object.keys(view.knownRoles)).toHaveLength(4);
+  });
 });
 
 describe("authentication", () => {

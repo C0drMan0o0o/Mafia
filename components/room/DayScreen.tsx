@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
 import { HostAdvance } from "./HostAdvance";
+import { NarratorNote } from "./Narrator";
 import { CaseFile } from "./NightScreen";
 import { TargetList } from "./TargetList";
 import { notYet, WaitingOn } from "./WaitingOn";
@@ -37,7 +38,9 @@ function Discussion({ view, room }: Props) {
         Talk it out. When everyone is ready to vote{view.phaseEndsAt !== null && ", or time is up"}, every living
         player votes to eliminate someone — or to skip.
       </p>
-      {view.me.alive ? (
+      {view.me.isNarrator ? (
+        <p className="mt-3 text-sm text-ash">You&apos;re narrating: keep the talk moving, and open the vote when the table is ready.</p>
+      ) : view.me.alive ? (
         <Button
           block
           variant={isReady ? "secondary" : "primary"}
@@ -70,6 +73,7 @@ function Discussion({ view, room }: Props) {
 function Vote({ view, room }: Props) {
   const vote = view.vote;
   if (!vote) return null;
+  if (view.me.isNarrator) return <NarratorVote view={view} />;
   if (!view.me.alive) return <DeadVoteNotice view={view} />;
   const cast = (choice: VoteChoice) => room.perform((token) => api.vote(view.code, token, choice));
   const nameOf = (id: string) => (id === view.me.id ? "you" : (view.players.find((p) => p.id === id)?.name ?? "?"));
@@ -112,6 +116,38 @@ function Vote({ view, room }: Props) {
       </p>
       <WaitingOn view={view} ids={notYet(living, Object.keys(vote.votes))} className="mt-2" />
     </Panel>
+  );
+}
+
+/** The narrator has no ballot, but follows the public tally to run the vote at the table. */
+function NarratorVote({ view }: { view: PlayerView }) {
+  const votes = view.vote?.votes ?? {};
+  const living = view.players.filter((p) => p.alive);
+  const nameOf = (id: string) => view.players.find((p) => p.id === id)?.name ?? "?";
+  const votersFor = (choice: VoteChoice) =>
+    Object.entries(votes)
+      .filter(([, c]) => c === choice)
+      .map(([voterId]) => nameOf(voterId));
+  const rows = [...living.map((p) => ({ key: p.id, label: p.name })), { key: "skip", label: "Skip" }];
+
+  return (
+    <div className="space-y-5">
+      <NarratorNote title="The town is voting">
+        {Object.keys(votes).length} of {living.length} votes cast. Votes are public, so you can read out the tally.
+      </NarratorNote>
+      <ul className="space-y-2">
+        {rows.map((row) => (
+          <li
+            key={row.key}
+            className="flex min-h-12 items-center justify-between rounded-xl border border-bone/10 bg-smoke/70 px-4 text-bone"
+          >
+            <span>{row.label}</span>
+            <VoteTally names={votersFor(row.key)} />
+          </li>
+        ))}
+      </ul>
+      <WaitingOn view={view} ids={notYet(living, Object.keys(votes))} />
+    </div>
   );
 }
 

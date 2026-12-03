@@ -22,6 +22,7 @@ export function LobbyScreen({ view, room }: Props) {
   const lobby = view.lobby;
   if (!lobby) return null;
   const isHost = view.me.isHost;
+  const dealtCount = view.players.length - (view.settings.hostIsNarrator ? 1 : 0);
   const summary = [
     pluralRole("mafia", lobby.roleCounts.mafia),
     pluralRole("doctor", lobby.roleCounts.doctor),
@@ -44,7 +45,7 @@ export function LobbyScreen({ view, room }: Props) {
           {w}
         </Notice>
       ))}
-      {view.players.length === MIN_PLAYERS && lobby.canStart && (
+      {dealtCount === MIN_PLAYERS && lobby.canStart && (
         <Notice tone="info">
           {MIN_PLAYERS}-player games are quick: usually one or two rounds. A doctor and a detective give the town its best
           chance.
@@ -162,6 +163,7 @@ function BalanceChip({ balance }: { balance: BalanceHint }) {
 function RulesSummary({ view }: { view: PlayerView }) {
   const s = view.settings;
   const rules = [
+    ...(s.hostIsNarrator ? ["The host narrates: no card, and sees every role"] : []),
     s.doctorCanSelfProtect ? "Doctors may protect themselves" : "Doctors can't protect themselves",
     s.doctorCanRepeatProtect
       ? "Doctors may protect the same person twice in a row"

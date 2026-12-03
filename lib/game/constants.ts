@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   doctorCanSelfProtect: true,
   doctorCanRepeatProtect: true,
   revealRoleOnElimination: true,
+  hostIsNarrator: false,
   timersEnabled: false,
   durations: DEFAULT_DURATIONS,
 };

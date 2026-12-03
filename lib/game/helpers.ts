@@ -12,6 +12,11 @@ export function findPlayer(state: GameState, playerId: PlayerId): Player | undef
   return state.players.find((p) => p.id === playerId);
 }
 
+/** Everyone with a seat in the room: the game's players, the narrator, and anyone waiting for the next game. */
+export function roomMembers(state: GameState): { id: PlayerId; name: string }[] {
+  return [...state.players, ...(state.narrator ? [state.narrator] : []), ...state.waiting];
+}
+
 export function livingPlayers(state: GameState): Player[] {
   return state.players.filter((p) => p.alive);
 }
