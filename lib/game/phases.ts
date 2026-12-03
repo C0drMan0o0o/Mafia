@@ -34,6 +34,17 @@ export function enterNight(state: GameState, now: number): GameState {
   };
 }
 
+/** Narrated games only: the night is over, and nothing moves until the narrator has announced it. */
+export function enterDawn(state: GameState): GameState {
+  return {
+    ...state,
+    phase: "dawn",
+    phaseEndsAt: null,
+    night: EMPTY_NIGHT,
+    readyIds: [],
+  };
+}
+
 export function enterDay(state: GameState, now: number): GameState {
   return {
     ...state,

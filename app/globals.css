@@ -52,6 +52,7 @@
 }
 
 [data-phase="night"] { --glow: 70 98 160; }
+[data-phase="dawn"] { --glow: 176 110 120; }
 [data-phase="day"],
 [data-phase="vote"] { --glow: 201 140 60; }
 [data-phase="over"] { --glow: 201 162 74; }

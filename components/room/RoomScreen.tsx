@@ -10,7 +10,8 @@ import { GameOverScreen } from "./GameOverScreen";
 import { HostTransfer } from "./HostTransfer";
 import { JoinRoomForm } from "./JoinRoomForm";
 import { LobbyScreen } from "./LobbyScreen";
-import { NarratorRoles } from "./Narrator";
+import { DawnScreen } from "./DawnScreen";
+import { NarratorNightLog, NarratorRoles } from "./Narrator";
 import { NightScreen } from "./NightScreen";
 import { PhaseHeader } from "./PhaseHeader";
 import { PlayerRoster } from "./PlayerRoster";
@@ -60,6 +61,7 @@ export function RoomScreen({ code }: { code: string }) {
         {isInPlay && <RecentRemovals view={view} />}
         <PhaseBody view={view} room={room} />
         {isInPlay && <NarratorRoles view={view} />}
+        {isInPlay && <NarratorNightLog view={view} />}
         <HostTransfer view={view} room={room} />
         <RemovePlayer view={view} room={room} />
         <RestartGame view={view} room={room} />
@@ -78,6 +80,8 @@ function PhaseBody({ view, room }: { view: PlayerView; room: RoomHandle }) {
       return <RoleReveal view={view} room={room} />;
     case "night":
       return <NightScreen view={view} room={room} />;
+    case "dawn":
+      return <DawnScreen view={view} room={room} />;
     case "day":
     case "vote":
       return <DayScreen view={view} room={room} />;

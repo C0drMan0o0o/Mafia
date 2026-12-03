@@ -7,7 +7,7 @@ import {
   livingWithRole,
   ok,
 } from "./helpers";
-import { continueOrFinish, enterDay } from "./phases";
+import { continueOrFinish, enterDawn, enterDay } from "./phases";
 import type { GameResult, GameState, NightRole, Player, PlayerId, Protection } from "./types";
 
 /** The role a player acts as tonight, or null if they sleep. */
@@ -128,6 +128,8 @@ export function mafiaTarget(state: GameState): PlayerId | null {
 /**
  * Applies the mafia kill unless any doctor protected the target. The public
  * event says who died or who was saved, but never which doctor saved them.
+ * In a narrated game dawn comes first, and the win waits until it ends, so
+ * the narrator announces the night before any phone shows it.
  */
 export function resolveNight(state: GameState, now: number): GameState {
   const target = mafiaTarget(state);
@@ -138,6 +140,10 @@ export function resolveNight(state: GameState, now: number): GameState {
   const withProtections: GameState = {
     ...state,
     lastProtections: { ...state.lastProtections, ...protectionsThisRound(state) },
+    nightLog: [
+      ...state.nightLog,
+      { round: state.round, mafiaVotes: state.night.mafiaVotes, protections: state.night.protections },
+    ],
     events: [
       ...state.events,
       {
@@ -150,7 +156,7 @@ export function resolveNight(state: GameState, now: number): GameState {
     ],
   };
   const afterKill = killedId ? eliminate(withProtections, killedId) : withProtections;
-  return continueOrFinish(afterKill, now, enterDay);
+  return state.narrator ? enterDawn(afterKill) : continueOrFinish(afterKill, now, enterDay);
 }
 
 function protectionsThisRound(state: GameState): Record<PlayerId, Protection> {

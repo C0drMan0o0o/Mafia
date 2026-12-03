@@ -2,7 +2,7 @@ import { castVote, endDiscussion, markReadyToVote, resolveVote } from "./day";
 import { fail, ok } from "./helpers";
 import { joinGame, leaveGame, markReady, playAgain, startGame, transferHost, updateSettings } from "./lobby";
 import { isNightComplete, resolveNight, submitNightAction } from "./night";
-import { enterNight, enterVote } from "./phases";
+import { continueOrFinish, enterDay, enterNight, enterVote } from "./phases";
 import { removePlayer } from "./removal";
 import type { GameAction, GameContext, GameResult, GameState, PlayerId } from "./types";
 
@@ -30,6 +30,8 @@ function endPhase(state: GameState, now: number): GameState {
       return enterNight(state, now);
     case "night":
       return resolveNight(state, now);
+    case "dawn":
+      return continueOrFinish(state, now, enterDay);
     case "day":
       return enterVote(state, now);
     case "vote":

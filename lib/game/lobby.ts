@@ -23,6 +23,7 @@ export function createGame(code: string, hostId: PlayerId, hostName: string): Ga
     readyIds: [],
     lastProtections: {},
     investigations: [],
+    nightLog: [],
     events: [],
     winner: null,
   });
@@ -201,6 +202,7 @@ function resetGameFields(state: GameState): GameState {
     readyIds: [],
     lastProtections: {},
     investigations: [],
+    nightLog: [],
     events: [],
     winner: null,
   };
