@@ -11,6 +11,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 ### Setting up a table
 
 - **Short room codes.** Four letters without I or O, so they're easy to read out. Friends join with the code or a share link (the phone's share sheet, or the clipboard). A table holds 4 to 20 players, each with a unique nickname.
+- **Join a game that's already running.** Someone who arrives mid-game takes a seat on a waiting list: their phone says they'll be dealt in at the next game and shows only who is at the table, never roles, picks, votes or results. The table sees who is waiting, and when the host plays again or restarts, the waiting players join the lobby.
 - **The host picks the roles.** Mafia, Doctors (0–2) and Detectives (0–2); villagers fill the remaining seats. Until the host changes anything, the counts follow a recommendation that grows with the table, and "Reset to recommended" returns to it.
 - **No surprises at start.** The lobby lists every reason the game can't start yet, and the server checks the setup again when the host starts. A balance hint (Village-favoured, Balanced, Mafia-favoured) is advice only. If players join or leave after the host set the counts, the counts stay and the host is asked to review them.
 - **House rules.** Whether a doctor can protect themselves, whether they can protect the same player two nights running, whether roles are revealed on elimination, and whether phases have timers (off unless the host turns them on) and how long each runs.
@@ -66,8 +67,9 @@ After the vote, the next night begins, until one side wins.
 | Detective | One investigation per night, of anyone but themselves. Only that detective learns "Mafia" or "Not Mafia". |
 | Vote count | The single most-voted player is eliminated. A tie between leaders, a skip count at least as high as the leader's, or no votes at all eliminates nobody. |
 | Winning | Checked after every elimination. Village wins when no mafia are left; mafia win when living mafia are at least as many as everyone else alive. |
-| Host leaving | Leaving is only possible in the lobby. If the host leaves, the next player to have joined becomes host. |
-| Removing a player | Host only, never themselves, and not once the game is over. In the lobby the player leaves the room and can join again with the code. During a game they are out for good: the table is told, their role is shown if roles are revealed on elimination, their picks and votes are dropped, and so are picks and votes for them. The win is checked, and the phase ends if it was only waiting for them. |
+| Host leaving | Leaving is only possible in the lobby, or at any time for a player still waiting for the next game. If the host leaves, the next player to have joined becomes host. |
+| Joining mid-game | Allowed while a game is running. The player waits for the next game and isn't in this one. Waiting players count towards the 20-player limit and their nicknames are taken. They are seated, after the rest of the table, when the host plays again or restarts. |
+| Removing a player | Host only, never themselves, and not once the game is over, except for a waiting player, who can be removed at any time. In the lobby, or from the waiting list, the player leaves the room and can join again with the code. During a game they are out for good: the table is told, their role is shown if roles are revealed on elimination, their picks and votes are dropped, and so are picks and votes for them. The win is checked, and the phase ends if it was only waiting for them. |
 
 ### House rules
 
@@ -193,7 +195,7 @@ app/, components/    Home, lobby, role reveal, night, day and vote, game over
 The server never sends the game state. Every response carries `toPlayerView(state, playerId, now)`, built for the player making the request, and these rules decide what goes into it.
 
 - **A leak is a type error.** The server's `Player` has a `role`; the `PublicPlayer` sent to phones declares `role?: never`, so passing one where the other is expected doesn't compile. Public players are built field by field, never by spreading a `Player`, and a test uses `@ts-expect-error` to keep it that way.
-- **One function decides who knows which roles.** `knownRolesFor` gives you your own role; the other mafia if you are mafia; roles announced on elimination, if the host turned reveals on; and everyone's role once the game is over. Dying doesn't reveal anything extra.
+- **One function decides who knows which roles.** `knownRolesFor` gives you your own role; the other mafia if you are mafia; roles announced on elimination, if the host turned reveals on; and everyone's role once the game is over. Dying doesn't reveal anything extra. A player waiting for the next game gets a view with no roles, results, picks or votes at all.
 - **Night secrets stay with their owners.** Mafia picks appear only in mafia views. A detective's results appear only in that detective's view. A doctor's protection is shown to that doctor and nobody else; when it stops a kill, the morning says who was saved but not by whom.
 - **You are your token, not your name.** Creating or joining a room returns a 256-bit random token. Redis keeps only its SHA-256 hash, beside the game state rather than in it, and compares it in constant time. The server works out who is asking from the token alone, so nobody can request another player's view.
 - **The screen doesn't give it away.** The player list is always on screen, so it shows only publicly announced roles, never your own or your fellow mafia's.

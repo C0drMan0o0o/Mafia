@@ -51,6 +51,14 @@ describe("removing a player during a game", () => {
     expect(removeError(state, "p6")).toBe("NOT_ALLOWED");
   });
 
+  it("takes a player waiting for the next game off the waiting list, at any point", () => {
+    const waiting = act(nightWith(ROLES), { type: "join", playerId: "late", name: "Late" });
+    const state = remove(waiting, "late");
+    expect(state.waiting).toEqual([]);
+    expect(state.phase).toBe("night");
+    expect(state.events).toEqual([]);
+  });
+
   it("isn't possible once the game is over", () => {
     expect(removeError({ ...nightWith(ROLES), phase: "over", winner: "village" }, "p6")).toBe("WRONG_PHASE");
   });

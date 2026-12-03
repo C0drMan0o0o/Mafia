@@ -15,6 +15,7 @@ import { PhaseHeader } from "./PhaseHeader";
 import { PlayerRoster } from "./PlayerRoster";
 import { RecentRemovals, RemovePlayer } from "./RemovePlayer";
 import { RestartGame } from "./RestartGame";
+import { WaitingScreen } from "./WaitingScreen";
 import { RoleReveal } from "./RoleReveal";
 
 /** Container: owns the room subscription and lays out the screen for the current phase. */
@@ -44,7 +45,7 @@ export function RoomScreen({ code }: { code: string }) {
     );
   }
 
-  const isInPlay = view.phase !== "lobby" && view.phase !== "over";
+  const isInPlay = view.phase !== "lobby" && view.phase !== "over" && !view.me.isWaiting;
   return (
     <Shell phase={view.phase}>
       <PhaseHeader view={view} clockOffset={room.clockOffset} />
@@ -67,6 +68,7 @@ export function RoomScreen({ code }: { code: string }) {
 }
 
 function PhaseBody({ view, room }: { view: PlayerView; room: RoomHandle }) {
+  if (view.me.isWaiting) return <WaitingScreen view={view} room={room} />;
   switch (view.phase) {
     case "lobby":
       return <LobbyScreen view={view} room={room} />;

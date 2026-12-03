@@ -43,6 +43,7 @@ describe("toPlayerView role secrecy", () => {
       role: "mafia",
       alive: true,
       isHost: true,
+      isWaiting: false,
     });
     expect(toPlayerView(game(), "p5", T0).me.isHost).toBe(false);
   });
@@ -276,5 +277,36 @@ describe("vote view", () => {
 
   it("is only sent during the vote", () => {
     expect(toPlayerView(game(), "p1", T0).vote).toBeNull();
+  });
+});
+
+describe("waiting view", () => {
+  const night = (state: GameState, playerId: string, targetId: string) =>
+    act(state, { type: "nightAction", playerId, targetId });
+
+  // Mid-game, after a night kill was announced and with a detective result on record.
+  const midGame = (): GameState => {
+    let state = night(game(), "p1", "p5");
+    state = night(state, "p2", "p5");
+    state = night(state, "p3", "p6");
+    state = night(state, "p4", "p1");
+    return act(state, { type: "join", playerId: "late", name: "Late" });
+  };
+
+  it("shows a player who joined mid-game who is at the table, and nothing of the game", () => {
+    const view = toPlayerView(midGame(), "late", T0);
+
+    expect(view.me).toEqual({ id: "late", name: "Late", role: null, alive: false, isHost: false, isWaiting: true });
+    expect(view.players.map((p) => p.id)).toEqual(["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]);
+    expect(view.knownRoles).toEqual({});
+    expect(view.events).toEqual([]);
+    expect(view.investigations).toEqual([]);
+    expect(view.night).toBeNull();
+    expect(view.vote).toBeNull();
+  });
+
+  it("lists waiting players for everyone at the table", () => {
+    expect(toPlayerView(midGame(), "p3", T0).waiting).toEqual([{ id: "late", name: "Late" }]);
+    expect(toPlayerView(midGame(), "p3", T0).me.isWaiting).toBe(false);
   });
 });

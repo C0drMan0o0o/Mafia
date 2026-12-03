@@ -40,7 +40,9 @@ export class RedisRoomRepository implements RoomRepository {
     const [version, data] = await this.redis.eval<[], [string | null, string | null]>(LOAD, [keyFor(code)], []);
     if (version === null || data === null) return null;
     const payload = JSON.parse(data) as RoomPayload;
-    return { version: Number(version), ...payload };
+    // Rooms saved before players could join mid-game have no waiting list.
+    const state = { ...payload.state, waiting: payload.state.waiting ?? [] };
+    return { version: Number(version), ...payload, state };
   }
 
   async create(room: StoredRoom): Promise<boolean> {

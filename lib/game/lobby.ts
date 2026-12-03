@@ -12,6 +12,7 @@ export function createGame(code: string, hostId: PlayerId, hostName: string): Ga
     code,
     hostId,
     players: [{ id: hostId, name, role: null, alive: true }],
+    waiting: [],
     settings: DEFAULT_SETTINGS,
     phase: "lobby",
     phaseEndsAt: null,
@@ -26,20 +27,31 @@ export function createGame(code: string, hostId: PlayerId, hostName: string): Ga
   });
 }
 
+/**
+ * In the lobby the player takes a seat. Once a game is running they wait for
+ * the next one: they count towards the room's size and their name is taken.
+ */
 export function joinGame(state: GameState, playerId: PlayerId, rawName: string): GameResult {
-  if (state.phase !== "lobby") return fail("GAME_STARTED", "This game has already started.");
   const name = normalizeName(rawName);
   if (name === null) return fail("INVALID_NAME", nameRules());
-  if (state.players.length >= MAX_PLAYERS) return fail("ROOM_FULL", `Rooms hold at most ${MAX_PLAYERS} players.`);
-  if (findPlayer(state, playerId)) return fail("NOT_ALLOWED", "You are already in this room.");
-  if (state.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+  const everyone = [...state.players, ...state.waiting];
+  if (everyone.length >= MAX_PLAYERS) return fail("ROOM_FULL", `Rooms hold at most ${MAX_PLAYERS} players.`);
+  if (everyone.some((p) => p.id === playerId)) return fail("NOT_ALLOWED", "You are already in this room.");
+  if (everyone.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
     return fail("NAME_TAKEN", `Someone is already called "${name}".`);
   }
+  if (state.phase !== "lobby") return ok({ ...state, waiting: [...state.waiting, { id: playerId, name }] });
   return ok({ ...state, players: [...state.players, { id: playerId, name, role: null, alive: true }] });
 }
 
-/** Leaving is only possible in the lobby. The next player in line becomes host. */
+/**
+ * Leaving is only possible in the lobby, or at any time for a player still
+ * waiting for the next game. The next player in line becomes host.
+ */
 export function leaveGame(state: GameState, playerId: PlayerId): GameResult {
+  if (state.waiting.some((w) => w.id === playerId)) {
+    return ok({ ...state, waiting: state.waiting.filter((w) => w.id !== playerId) });
+  }
   if (state.phase !== "lobby") return fail("WRONG_PHASE", "You can only leave from the lobby.");
   if (!findPlayer(state, playerId)) return fail("NOT_IN_ROOM", "You are not in this room.");
   const players = state.players.filter((p) => p.id !== playerId);
@@ -138,7 +150,8 @@ export function markReady(state: GameState, playerId: PlayerId, now: number): Ga
 
 /**
  * Host only, at any point in a game: "Play again" once it is over, "Restart"
- * before then. Back to the lobby with the same players and settings.
+ * before then. Back to the lobby with the same players and settings, and
+ * anyone who joined during the game takes their seat.
  */
 export function playAgain(state: GameState, playerId: PlayerId): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start a new game.");
@@ -147,7 +160,11 @@ export function playAgain(state: GameState, playerId: PlayerId): GameResult {
     ...resetGameFields(state),
     phase: "lobby",
     phaseEndsAt: null,
-    players: state.players.map((p) => ({ ...p, role: null, alive: true })),
+    players: [
+      ...state.players.map((p) => ({ ...p, role: null, alive: true })),
+      ...state.waiting.map(({ id, name }) => ({ id, name, role: null, alive: true })),
+    ],
+    waiting: [],
   });
 }
 

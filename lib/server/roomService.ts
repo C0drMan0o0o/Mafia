@@ -154,7 +154,8 @@ async function updateRoom(
 function authenticate(room: StoredRoom, token: string): PlayerId {
   const playerId = playerForToken(room.tokenHashes, token);
   if (!playerId) throw new AppError("UNAUTHORIZED", "Your seat in this room was not recognised. Join again.");
-  if (!room.state.players.some((p) => p.id === playerId)) {
+  const isSeated = [...room.state.players, ...room.state.waiting].some((p) => p.id === playerId);
+  if (!isSeated) {
     throw new AppError("UNAUTHORIZED", "The host removed you from this room.");
   }
   return playerId;

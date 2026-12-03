@@ -3,7 +3,7 @@ import { publicRoles, ROLE_INFO } from "@/lib/client/roles";
 
 type Props = { view: PlayerView; title?: string };
 
-/** The alive / dead list. */
+/** The alive / dead list, and anyone waiting to be dealt in at the next game. */
 export function PlayerRoster({ view, title = "The table" }: Props) {
   const alive = view.players.filter((p) => p.alive);
   const dead = view.players.filter((p) => !p.alive);
@@ -25,6 +25,14 @@ export function PlayerRoster({ view, title = "The table" }: Props) {
           <PlayerChip key={p.id} name={p.name} isMe={p.id === view.me.id} isDead role={roles[p.id]} />
         ))}
       </ul>
+      {view.waiting.length > 0 && (
+        <p className="mt-3 text-xs text-ash">
+          Joining the next game:{" "}
+          <span className="text-parchment">
+            {view.waiting.map((w) => (w.id === view.me.id ? `${w.name} (you)` : w.name)).join(", ")}
+          </span>
+        </p>
+      )}
     </section>
   );
 }

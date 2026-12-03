@@ -248,6 +248,24 @@ describe("API routes", () => {
     expect(body.error.code).toBe("BAD_REQUEST");
   });
 
+  it("seats a player who joins mid-game at the next game, showing them nothing of this one", async () => {
+    const { host } = await setUpGame();
+    await start(req({}, host.token), params(host.code));
+
+    const { status, body } = await read<SeatBody>(await join(req({ name: "Late" }), params(host.code)));
+    expect(status).toBe(200);
+    const late = body.data;
+    expect(late.view.me.isWaiting).toBe(true);
+    expect(late.view.knownRoles).toEqual({});
+    expect((await viewOf(host.code, host.token)).waiting).toEqual([{ id: late.playerId, name: "Late" }]);
+
+    await playAgain(req(undefined, host.token), params(host.code));
+    const seated = await viewOf(host.code, late.token);
+    expect(seated.phase).toBe("lobby");
+    expect(seated.me.isWaiting).toBe(false);
+    expect(seated.players.map((p) => p.name)).toContain("Late");
+  });
+
   it("lets the host remove a player from the lobby, whose next poll says why", async () => {
     const { host, guests } = await setUpGame();
     const res = await removePlayer(req({ targetId: guests[0].playerId }, host.token), params(host.code));

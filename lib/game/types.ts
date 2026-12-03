@@ -55,6 +55,12 @@ export interface Player {
   alive: boolean;
 }
 
+/** Joined while a game was running: dealt in at the next game, and sees nothing of this one. */
+export interface WaitingPlayer {
+  id: PlayerId;
+  name: string;
+}
+
 export type VoteChoice = PlayerId | "skip";
 
 export interface Investigation {
@@ -104,6 +110,8 @@ export interface GameState {
   code: string;
   hostId: PlayerId;
   players: Player[];
+  /** Always empty in the lobby: waiting players join the table when it returns there. */
+  waiting: WaitingPlayer[];
   settings: Settings;
   phase: Phase;
   /** Epoch ms. Whichever request arrives after this moves the game on; null when the phase has no deadline. */
@@ -228,8 +236,10 @@ export interface PlayerView {
   /** The server's clock (epoch ms) when this view was built. */
   serverNow: number;
   round: number;
-  me: { id: PlayerId; name: string; role: Role | null; alive: boolean; isHost: boolean };
+  me: { id: PlayerId; name: string; role: Role | null; alive: boolean; isHost: boolean; isWaiting: boolean };
   players: PublicPlayer[];
+  /** Players who joined mid-game and will be dealt in at the next game. */
+  waiting: WaitingPlayer[];
   /** Roles this viewer is allowed to know, keyed by player id. */
   knownRoles: Partial<Record<PlayerId, Role>>;
   settings: Settings;
