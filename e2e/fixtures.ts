@@ -89,9 +89,12 @@ export function targetButton(page: Page, name: string) {
   return page.getByRole("button", { name: new RegExp(`^${name}`) });
 }
 
-/** The app's error notice. Next.js's route announcer is also an (empty) alert. */
+/**
+ * The app's error notice. Next.js's route announcer is also an alert, and
+ * holds the page title after a client-side navigation, so it's left out by id.
+ */
 export function errorNotice(page: Page) {
-  return page.getByRole("alert").filter({ hasText: /\S/ });
+  return page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"));
 }
 
 export function phaseHeading(page: Page, title: string) {
