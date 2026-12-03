@@ -4,7 +4,7 @@ A party game for one table and a phone each. One player opens a room, everyone e
 
 **Play it:** [sanjith-mafia.vercel.app](https://sanjith-mafia.vercel.app)
 
-Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstash Redis · Vitest · Vercel
+Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstash Redis · Vitest · Playwright · Vercel
 
 ## Features
 
@@ -186,8 +186,10 @@ lib/client/          Browser side
   useRoom.ts           The hook every screen reads from
   countdown.ts         Clock-offset countdown maths
   roles.ts             Role labels and the publicly known roles
+  events.ts            Which host removals are still shown to the table
 app/api/rooms/       One thin route handler per action
-app/, components/    Home, lobby, role reveal, night, day and vote, game over
+app/, components/    Home, lobby, role reveal, night, day and vote, game over, the waiting screen, host controls
+e2e/                 Playwright tests: each player on their own phone-sized browser, against the in-memory store
 ```
 
 ## How roles stay secret
