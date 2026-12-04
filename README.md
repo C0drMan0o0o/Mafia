@@ -21,7 +21,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 - **A role card nobody else can read.** Each player taps a face-down card to see their role and taps again to hide it; mafia see their partners on it. Later, a press-and-hold chip in the header shows it again.
 - **Night on everyone's phone.** Mafia, doctors and detectives act from their own screens. Mafia see each other's picks beside every target and are told when they're split, detectives get their answer straight away, and everyone else sees "The town sleeps".
 - **Every pick is confirmed.** Tapping a player at night or on the ballot (or Skip) only selects them; nothing is sent until the player taps Confirm, and Cancel drops the selection. A pick already sent stays marked until a new one is confirmed.
-- **Results as cards.** Each night and vote result is announced to the table, and the player it's about reads it in the second person ("You were saved", "You were voted out").
+- **Results as cards.** Each night and vote result is announced to the table, and the player it's about reads it in the second person ("You were saved", "You were voted out"). When the host narrates, the narrator announces the night instead, and phones show no card for it.
 - **Discussion, then a public vote.** The vote opens once every living player taps "Ready to vote". Votes are visible while voting and can be changed until the vote closes.
 - **See who you're waiting for.** The reveal, the discussion and the vote name the players who haven't tapped yet. At night only a count is shown, since names would give the roles away; the mafia count as waiting until they agree on a target.
 - **Dead players stay at the table.** They watch everything public but can't act, vote or learn any more roles.
@@ -52,7 +52,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 | Reveal | Roles are dealt at random. Each player looks at their card. | Everyone has tapped "I've seen my role", 60 s have passed (with timers on), or the host presses "Start the night now". |
 | Night | Living mafia choose a target, doctors protect a player, detectives investigate one. | A majority of living mafia agree on one target and every living doctor and detective has acted, or the host presses "End the night". The timer only paces the night: when it runs out, the night still waits. |
 | Dawn | Only when the host narrates. The narrator announces the night; phones show nothing of it yet. | The narrator presses "Start the discussion". |
-| Discussion | The night's result is announced. The table talks it over. | Every living player has tapped "Ready to vote", the timer runs out (with timers on), or the host presses "End discussion and vote now". |
+| Discussion | The night's result is announced (by the narrator, at dawn, when the host narrates). The table talks it over. | Every living player has tapped "Ready to vote", the timer runs out (with timers on), or the host presses "End discussion and vote now". |
 | Vote | Every living player votes for another living player, or skips. | Every living player has voted, the timer runs out (with timers on), or the host presses "Close the vote". |
 | Game over | The winning team and everyone's role are shown. | The host presses "Play again with this table". |
 
@@ -68,8 +68,8 @@ After the vote, the next night begins, until one side wins.
 | Recommended counts | One mafia per four players dealt a card (at least one), one doctor and one detective. |
 | Narrating host | The host takes no card and isn't one of the game's players: the night, the discussion, the vote and the win never count them. They see every role and keep the host's controls, but can't pass hosting on until the table is back in the lobby, where they take their seat again. Their nickname stays taken and they count towards the 20-player limit. Each night ends in a dawn with no deadline; a win decided in the night waits until the narrator ends it. |
 | Mafia target | The night waits until a strict majority of living mafia pick the same player; once they have, it doesn't wait for the rest. If the host ends the night first, nobody dies. Mafia can't target mafia, and can change their pick until the night ends. |
-| Doctor | Any doctor protecting the target saves them. The morning names who was saved, never which doctor saved them; a protection nobody attacked isn't announced. |
-| Detective | One investigation per night, of anyone but themselves. Only that detective learns "Mafia" or "Not Mafia". |
+| Doctor | Any doctor protecting the target saves them. The morning names who was saved, never which doctor saved them; a protection nobody attacked isn't announced. When the host narrates, phones never say who was saved: the narrator decides whether to. |
+| Detective | One investigation per night, of anyone but themselves. Only that detective, and the narrator if the host narrates, learns "Mafia" or "Not Mafia". |
 | Vote count | The single most-voted player is eliminated. A tie between leaders, a skip count at least as high as the leader's, or no votes at all eliminates nobody. |
 | Winning | Checked after every elimination. Village wins when no mafia are left; mafia win when living mafia are at least as many as everyone else alive. |
 | Host leaving | Leaving is only possible in the lobby, or at any time for a player still waiting for the next game. If the host leaves, the next player to have joined becomes host. |
@@ -172,7 +172,7 @@ lib/game/            The engine: pure TypeScript, no I/O
   win.ts               Win conditions
   removal.ts           The host removing a player, in the lobby or mid-game
   reducer.ts           applyAction and advanceIfExpired
-  view.ts              toPlayerView and knownRolesFor
+  view.ts              toPlayerView, knownRolesFor, the narrator's view, and what players see when the host narrates
   helpers.ts           Small shared helpers
   index.ts             The engine's public API
 lib/server/          Storage and the request pipeline
@@ -194,7 +194,7 @@ lib/client/          Browser side
   roles.ts             Role labels and the publicly known roles
   events.ts            Which host removals are still shown to the table
 app/api/rooms/       One thin route handler per action
-app/, components/    Home, lobby, role reveal, night, day and vote, game over, the waiting screen, the narrator's sheet, host controls
+app/, components/    Home, lobby, role reveal, night, dawn, day and vote, game over, the waiting screen, the narrator's role sheet and night log, host controls
 e2e/                 Playwright tests: each player on their own phone-sized browser, against the in-memory store
 ```
 
@@ -204,7 +204,7 @@ The server never sends the game state. Every response carries `toPlayerView(stat
 
 - **A leak is a type error.** The server's `Player` has a `role`; the `PublicPlayer` sent to phones declares `role?: never`, so passing one where the other is expected doesn't compile. Public players are built field by field, never by spreading a `Player`, and a test uses `@ts-expect-error` to keep it that way.
 - **One function decides who knows which roles.** `knownRolesFor` gives you your own role; the other mafia if you are mafia; roles announced on elimination, if the host turned reveals on; and everyone's role once the game is over. Dying doesn't reveal anything extra. A narrating host gets every role, and every night's picks and results, from a view of their own, with no card, night action or ballot. When the host narrates, players' views never carry who was saved, and at dawn they show the night's victim alive and leave out the night's result until the narrator moves on. A player waiting for the next game gets a view with no roles, results, picks or votes at all.
-- **Night secrets stay with their owners.** Mafia picks appear only in mafia views. A detective's results appear only in that detective's view. A doctor's protection is shown to that doctor and nobody else; when it stops a kill, the morning says who was saved but not by whom.
+- **Night secrets stay with their owners.** Mafia picks appear only in mafia views. A detective's results appear only in that detective's view. A doctor's protection is shown to that doctor and nobody else; when it stops a kill, the morning says who was saved but not by whom. The one exception is a narrating host, whose view carries every pick, protection and investigation; no player's view ever does.
 - **You are your token, not your name.** Creating or joining a room returns a 256-bit random token. Redis keeps only its SHA-256 hash, beside the game state rather than in it, and compares it in constant time. The server works out who is asking from the token alone, so nobody can request another player's view.
 - **The screen doesn't give it away.** The player list is always on screen, so it shows only publicly announced roles, never your own or your fellow mafia's.
 
