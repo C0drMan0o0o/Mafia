@@ -82,7 +82,7 @@ describe("a narrated game", () => {
   });
 
   it("keeps the host controls with the narrator", () => {
-    expect(act(narratedNight(), { type: "advancePhase", playerId: "p1" }).phase).toBe("day");
+    expect(act(narratedNight(), { type: "advancePhase", playerId: "p1" }).phase).toBe("dawn");
   });
 
   it("won't let the narrator pass hosting on mid-game", () => {
@@ -143,5 +143,128 @@ describe("the narrator's view", () => {
 
   it("has no narrator in the lobby, even with narrating switched on", () => {
     expect(toPlayerView(narrating(5), "p1", 0).narrator).toBeNull();
+  });
+});
+
+/*
+ * The test deal (random = 0) gives p2 doctor, p3 detective, p4 villager and
+ * p5 mafia; p1 narrates.
+ */
+const nightAction = (state: GameState, playerId: string, targetId: string) =>
+  act(state, { type: "nightAction", playerId, targetId });
+
+/** The mafia (p5) go for p4; the doctor (p2) protects `protectedId`; the detective (p3) checks p5. */
+const nightPlayed = (protectedId: string, state: GameState = narratedNight()): GameState =>
+  nightAction(nightAction(nightAction(state, "p3", "p5"), "p2", protectedId), "p5", "p4");
+
+const nightResultsOf = (state: GameState, viewerId: string) =>
+  toPlayerView(state, viewerId, 0).events.filter((e) => e.kind === "nightResult");
+
+describe("dawn in a narrated game", () => {
+  it("follows the night, with no deadline, until the narrator starts the discussion", () => {
+    const dawn = nightPlayed("p2");
+
+    expect(dawn.phase).toBe("dawn");
+    expect(dawn.phaseEndsAt).toBeNull();
+    expect(dawn.players.find((p) => p.id === "p4")?.alive).toBe(false);
+
+    const day = act(dawn, { type: "advancePhase", playerId: "p1" });
+    expect(day.phase).toBe("day");
+  });
+
+  it("starts the discussion timer only once the narrator moves on", () => {
+    const timed = act(narrating(5), {
+      type: "updateSettings",
+      playerId: "p1",
+      patch: { timersEnabled: true },
+    });
+    const night = ["p2", "p3", "p4", "p5"].reduce((s, playerId) => act(s, { type: "ready", playerId }), start(timed));
+    const dawn = nightPlayed("p2", night);
+    expect(dawn.phaseEndsAt).toBeNull();
+
+    const day = act(dawn, { type: "advancePhase", playerId: "p1" }, 5_000_000);
+    expect(day.phaseEndsAt).toBe(5_000_000 + timed.settings.durations.discussion * 1000);
+  });
+
+  it("keeps who died off every player's phone, the victim's included, until then", () => {
+    const dawn = nightPlayed("p2");
+
+    for (const viewer of ["p2", "p4", "p5"]) {
+      const view = toPlayerView(dawn, viewer, 0);
+      expect(view.players.find((p) => p.id === "p4")?.alive).toBe(true);
+      expect(nightResultsOf(dawn, viewer)).toEqual([]);
+    }
+    expect(toPlayerView(dawn, "p4", 0).me.alive).toBe(true);
+  });
+
+  it("shows the death once the narrator has announced it", () => {
+    const day = act(nightPlayed("p2"), { type: "advancePhase", playerId: "p1" });
+
+    expect(toPlayerView(day, "p2", 0).players.find((p) => p.id === "p4")?.alive).toBe(false);
+    expect(toPlayerView(day, "p4", 0).me.alive).toBe(false);
+    expect(nightResultsOf(day, "p2")).toEqual([
+      { kind: "nightResult", round: 1, killedId: "p4", savedId: null, revealedRole: "villager" },
+    ]);
+  });
+
+  it("never tells the players who was saved", () => {
+    const day = act(nightPlayed("p4"), { type: "advancePhase", playerId: "p1" });
+
+    expect(nightResultsOf(day, "p2")).toEqual([
+      { kind: "nightResult", round: 1, killedId: null, savedId: null, revealedRole: null },
+    ]);
+    expect(nightResultsOf(day, "p1")).toMatchObject([{ savedId: "p4" }]);
+  });
+
+  it("holds a win decided in the night until the narrator moves on", () => {
+    const base = narratedNight();
+    const withoutDetective = { ...base, players: base.players.map((p) => (p.id === "p3" ? { ...p, alive: false } : p)) };
+    const dawn = nightAction(nightAction(withoutDetective, "p2", "p2"), "p5", "p4");
+
+    expect(dawn.phase).toBe("dawn");
+    const over = act(dawn, { type: "advancePhase", playerId: "p1" });
+    expect(over.phase).toBe("over");
+    expect(over.winner).toBe("mafia");
+  });
+
+  it("only happens when the host narrates", () => {
+    const night = act(lobbyWith(4), { type: "start", playerId: "p1" });
+    const played = ["p1", "p2", "p3", "p4"].reduce((s, playerId) => act(s, { type: "ready", playerId }), night);
+    expect(act(played, { type: "advancePhase", playerId: "p1" }).phase).toBe("day");
+  });
+});
+
+describe("the narrator's night log", () => {
+  it("shows tonight's picks as they're made", () => {
+    const state = nightAction(nightAction(narratedNight(), "p5", "p4"), "p3", "p5");
+
+    expect(toPlayerView(state, "p1", 0).nightReports).toEqual([
+      {
+        round: 1,
+        mafiaVotes: { p5: "p4" },
+        protections: {},
+        investigations: [{ detectiveId: "p3", targetId: "p5", isMafia: true }],
+        outcome: null,
+      },
+    ]);
+  });
+
+  it("keeps every past night, with who died or was saved", () => {
+    const day = act(nightPlayed("p4"), { type: "advancePhase", playerId: "p1" });
+
+    expect(toPlayerView(day, "p1", 0).nightReports).toEqual([
+      {
+        round: 1,
+        mafiaVotes: { p5: "p4" },
+        protections: { p2: "p4" },
+        investigations: [{ detectiveId: "p3", targetId: "p5", isMafia: true }],
+        outcome: { killedId: null, savedId: "p4" },
+      },
+    ]);
+  });
+
+  it("is for the narrator only", () => {
+    const day = act(nightPlayed("p4"), { type: "advancePhase", playerId: "p1" });
+    expect(toPlayerView(day, "p3", 0).nightReports).toEqual([]);
   });
 });

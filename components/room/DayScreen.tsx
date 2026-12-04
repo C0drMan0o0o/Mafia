@@ -17,7 +17,8 @@ type Props = { view: PlayerView; room: RoomHandle };
 
 /** Discussion (phase "day") and voting (phase "vote"). */
 export function DayScreen({ view, room }: Props) {
-  const lastNight = [...view.events].reverse().find((e) => e.kind === "nightResult");
+  // When the host narrates, they announced the night themselves.
+  const lastNight = view.narrator ? undefined : [...view.events].reverse().find((e) => e.kind === "nightResult");
   return (
     <div className="space-y-5">
       {lastNight && lastNight.round === view.round && <Announcement event={lastNight} view={view} />}

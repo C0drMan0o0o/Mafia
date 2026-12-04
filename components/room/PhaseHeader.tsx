@@ -13,6 +13,8 @@ function phaseTitle(phase: Phase, round: number): string {
       return "Roles dealt";
     case "night":
       return `Night ${round}`;
+    case "dawn":
+      return `Dawn ${round}`;
     case "day":
       return `Day ${round} · Talk`;
     case "vote":

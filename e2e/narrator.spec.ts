@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, phaseHeading, revealRole, seatTable, test, type Role } from "./fixtures";
+import { expect, phaseHeading, pick, revealRole, seatTable, test, type Player, type Role } from "./fixtures";
 
 const narrateSwitch = (page: Page) => page.getByRole("switch", { name: /Narrate instead of playing/ });
 
@@ -61,4 +61,48 @@ test("the narrator takes their seat again when the table goes back to the lobby"
   const table = host.getByRole("region", { name: "Seated at the table" });
   await expect(table).toContainText("5 alive");
   await expect(narrateSwitch(host)).toHaveAttribute("aria-checked", "true");
+});
+
+test("the narrator follows the night and announces it before any phone shows it", async ({ newPhone }) => {
+  const { players } = await seatTable(newPhone, ["Alice", "Bruno", "Cara", "Dev", "Eve"]);
+  const [host, ...guests] = players;
+  const narrator = host.page;
+  await narrate(narrator);
+  await narrator.getByRole("button", { name: "Deal the cards" }).click();
+
+  const byRole = new Map<Role, Player>();
+  for (const guest of guests) byRole.set(await revealRole(guest), guest);
+  const mafia = byRole.get("Mafia")!;
+  const doctor = byRole.get("Doctor")!;
+  const detective = byRole.get("Detective")!;
+  const villager = byRole.get("Villager")!;
+
+  // Night: the narrator watches each pick come in.
+  const tonight = narrator.getByRole("region", { name: "Night 1 log" });
+  await expect(tonight).toContainText("Live");
+  await pick(detective.page, mafia.name);
+  await expect(tonight).toContainText(`${detective.name} checks ${mafia.name}: Mafia`);
+  await pick(doctor.page, doctor.name);
+  await expect(tonight).toContainText(`${doctor.name} protects ${doctor.name}`);
+  await pick(mafia.page, villager.name);
+
+  // Dawn: only the narrator knows who died.
+  await expect(phaseHeading(narrator, "Dawn 1")).toBeVisible();
+  await expect(tonight).toContainText(`${villager.name} was killed`);
+  for (const guest of guests) {
+    await expect(guest.page.getByRole("heading", { name: "Listen to the narrator" })).toBeVisible();
+    await expect(guest.page.getByRole("region", { name: "The table" })).toContainText("4 alive");
+  }
+
+  // The narrator has announced it: now the phones catch up, with no result card.
+  await narrator.getByRole("button", { name: "Start the discussion" }).click();
+  for (const guest of guests) {
+    await expect(phaseHeading(guest.page, "Day 1 · Talk")).toBeVisible();
+    await expect(guest.page.getByRole("region", { name: "The table" })).toContainText("3 alive · 1 dead");
+    await expect(guest.page.getByText("was killed")).toHaveCount(0);
+  }
+  await expect(villager.page.getByText("You are dead: listen, but say nothing.")).toBeVisible();
+
+  await narrator.getByText("Night log").click();
+  await expect(narrator.getByRole("region", { name: "Night 1 log" })).toContainText(`${villager.name} was killed`);
 });

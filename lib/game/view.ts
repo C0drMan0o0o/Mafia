@@ -9,9 +9,11 @@ import {
   villagerCount,
 } from "./setup";
 import type {
+  GameEvent,
   GameState,
   LobbyView,
   Narrator,
+  NightReport,
   NightView,
   Player,
   PlayerId,
@@ -27,8 +29,9 @@ import type {
  * through here; the raw `GameState` never leaves the server. `now` is sent back
  * as `serverNow` so clients can correct countdowns for their own clock.
  */
-export function toPlayerView(state: GameState, viewerId: PlayerId, now: number): PlayerView {
-  if (state.narrator?.id === viewerId) return narratorView(state, state.narrator, now);
+export function toPlayerView(game: GameState, viewerId: PlayerId, now: number): PlayerView {
+  if (game.narrator?.id === viewerId) return narratorView(game, game.narrator, now);
+  const state = asPlayersSeeIt(game);
   const viewer = findPlayer(state, viewerId);
   if (!viewer) {
     const waiting = state.waiting.find((w) => w.id === viewerId);
@@ -63,6 +66,7 @@ export function toPlayerView(state: GameState, viewerId: PlayerId, now: number):
     investigations: state.investigations
       .filter((i) => i.detectiveId === viewer.id)
       .map(({ targetId, round, isMafia }) => ({ targetId, round, isMafia })),
+    nightReports: [],
     events: state.events,
     winner: state.winner,
   };
@@ -90,9 +94,59 @@ function waitingView(state: GameState, me: WaitingPlayer, now: number): PlayerVi
     night: null,
     vote: null,
     investigations: [],
+    nightReports: [],
     events: [],
     winner: null,
   };
+}
+
+/**
+ * The game as players see it when the host narrates: the narrator announces
+ * each night, so no phone is told who the doctors saved, and at dawn none
+ * shows who died, the victim's included, until the narrator moves on.
+ */
+function asPlayersSeeIt(state: GameState): GameState {
+  if (!state.narrator) return state;
+  const unannounced = state.phase === "dawn" ? nightResultOf(state, state.round) : undefined;
+  const hiddenDeathId = unannounced?.killedId ?? null;
+  return {
+    ...state,
+    players: state.players.map((p) => (p.id === hiddenDeathId ? { ...p, alive: true } : p)),
+    events: state.events
+      .filter((e) => e !== unannounced)
+      .map((e) => (e.kind === "nightResult" ? { ...e, savedId: null } : e)),
+  };
+}
+
+type NightResult = Extract<GameEvent, { kind: "nightResult" }>;
+
+function nightResultOf(state: GameState, round: number): NightResult | undefined {
+  return state.events.find((e): e is NightResult => e.kind === "nightResult" && e.round === round);
+}
+
+/** Every finished night from the log, then tonight's picks so far while the night is on. */
+function nightReportsFor(state: GameState): NightReport[] {
+  const investigationsIn = (round: number) =>
+    state.investigations
+      .filter((i) => i.round === round)
+      .map(({ detectiveId, targetId, isMafia }) => ({ detectiveId, targetId, isMafia }));
+  const past = state.nightLog.map((record): NightReport => {
+    const result = nightResultOf(state, record.round);
+    return {
+      ...record,
+      investigations: investigationsIn(record.round),
+      outcome: { killedId: result?.killedId ?? null, savedId: result?.savedId ?? null },
+    };
+  });
+  if (state.phase !== "night") return past;
+  const tonight: NightReport = {
+    round: state.round,
+    mafiaVotes: state.night.mafiaVotes,
+    protections: state.night.protections,
+    investigations: investigationsIn(state.round),
+    outcome: null,
+  };
+  return [...past, tonight];
 }
 
 /**
@@ -128,6 +182,7 @@ function narratorView(state: GameState, me: Narrator, now: number): PlayerView {
         : null,
     vote: state.phase === "vote" ? { votes: state.votes, myVote: null, validTargetIds: [] } : null,
     investigations: [],
+    nightReports: nightReportsFor(state),
     events: state.events,
     winner: state.winner,
   };

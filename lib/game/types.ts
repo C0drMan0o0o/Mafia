@@ -14,7 +14,8 @@ export type PlayerId = string;
 
 export type Role = "mafia" | "doctor" | "detective" | "villager";
 
-export type Phase = "lobby" | "reveal" | "night" | "day" | "vote" | "over";
+/** "dawn" only happens when the host narrates: the night is over, and phones wait while the narrator announces it. */
+export type Phase = "lobby" | "reveal" | "night" | "dawn" | "day" | "vote" | "over";
 
 export type Team = "mafia" | "village";
 
@@ -85,6 +86,13 @@ export interface NightState {
   investigated: PlayerId[];
 }
 
+/** What the mafia and doctors picked one night, kept for the narrator's log. */
+export interface NightRecord {
+  round: number;
+  mafiaVotes: Record<PlayerId, PlayerId>;
+  protections: Record<PlayerId, PlayerId>;
+}
+
 export interface Protection {
   targetId: PlayerId;
   round: number;
@@ -133,6 +141,8 @@ export interface GameState {
   readyIds: PlayerId[];
   lastProtections: Record<PlayerId, Protection>;
   investigations: Investigation[];
+  /** One record per finished night of this game. */
+  nightLog: NightRecord[];
   events: GameEvent[];
   winner: Team | null;
 }
@@ -240,6 +250,18 @@ export interface VoteView {
   validTargetIds: PlayerId[];
 }
 
+/** The narrator's account of one night: every pick, and how it ended. */
+export interface NightReport {
+  round: number;
+  /** Each mafia member's pick. */
+  mafiaVotes: Record<PlayerId, PlayerId>;
+  /** Each doctor's protection. */
+  protections: Record<PlayerId, PlayerId>;
+  investigations: Omit<Investigation, "round">[];
+  /** Null while the night is still going. */
+  outcome: { killedId: PlayerId | null; savedId: PlayerId | null } | null;
+}
+
 export interface PlayerView {
   code: string;
   phase: Phase;
@@ -270,6 +292,8 @@ export interface PlayerView {
   vote: VoteView | null;
   /** Detective only: this viewer's own investigation results. */
   investigations: Omit<Investigation, "detectiveId">[];
+  /** Narrator only: every night so far, tonight's live. Empty for everyone else. */
+  nightReports: NightReport[];
   events: GameEvent[];
   winner: Team | null;
 }

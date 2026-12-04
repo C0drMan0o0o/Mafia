@@ -7,7 +7,7 @@ import type { RoomHandle } from "@/lib/client/useRoom";
 import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
 import { HostAdvance } from "./HostAdvance";
-import { NarratorNote } from "./Narrator";
+import { NarratorNote, NightReportCard } from "./Narrator";
 import { PickTargets } from "./ConfirmPick";
 
 type Props = { view: PlayerView; room: RoomHandle };
@@ -46,11 +46,15 @@ function NightProgress({ yetToAct }: { yetToAct: number }) {
 
 function NightBody({ view, room, night }: RoleProps) {
   if (view.me.isNarrator) {
+    const tonight = view.nightReports.at(-1);
     return (
-      <NarratorNote title="The town sleeps">
-        The night plays out on the players&apos; phones. Dawn breaks once the mafia, doctors and detectives have all
-        acted.
-      </NarratorNote>
+      <div className="space-y-5">
+        <NarratorNote title="The town sleeps">
+          The night plays out on the players&apos; phones. Dawn breaks once the mafia, doctors and detectives have all
+          acted, and nobody sees how it went until you announce it.
+        </NarratorNote>
+        {tonight && <NightReportCard view={view} report={tonight} />}
+      </div>
     );
   }
   if (!view.me.alive) return <DeadWatcher />;
