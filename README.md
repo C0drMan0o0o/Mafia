@@ -10,7 +10,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 
 ### Setting up a table
 
-- **Short room codes.** Four letters without I or O, so they're easy to read out. Friends join by scanning the QR code in the lobby, typing the code, or opening a share link (the phone's share sheet, or the clipboard). A table holds 4 to 20 players, each with a unique nickname.
+- **Short room codes.** Four letters without I or O, so they're easy to read out. Friends join by scanning the QR code in the lobby, typing the code, or opening a share link (the phone's share sheet, or the clipboard), which shows the room code and the game's image in chat apps. A table holds 4 to 20 players, each with a unique nickname.
 - **Join a game that's already running.** Someone who arrives mid-game takes a seat on a waiting list: their phone says they'll be dealt in at the next game and shows only who is at the table, never roles, picks, votes or results. The table sees who is waiting, and when the host plays again or restarts, the waiting players join the lobby.
 - **The host picks the roles.** Mafia, Doctors (0–2) and Detectives (0–2); villagers fill the remaining seats. Until the host changes anything, the counts follow a recommendation that grows with the table, and "Reset to recommended" returns to it.
 - **No surprises at start.** The lobby lists every reason the game can't start yet, and the server checks the setup again when the host starts. A balance hint (Village-favoured, Balanced, Mafia-favoured) is advice only. If players join or leave after the host set the counts, the counts stay and the host is asked to review them.
@@ -193,6 +193,9 @@ lib/client/          Browser side
   countdown.ts         Clock-offset countdown maths
   roles.ts             Role labels and the publicly known roles
   events.ts            Which host removals are still shown to the table
+lib/site.ts          The site's address, name and description
+lib/brandImage.tsx   Font, colours and icon for the generated images
+app/                 Also the link-preview image, home-screen icons, web app manifest and robots.txt
 app/api/rooms/       One thin route handler per action
 app/, components/    Home, lobby, role reveal, night, dawn, day and vote, game over, the waiting screen, the narrator's role sheet and night log, host controls
 e2e/                 Playwright tests: each player on their own phone-sized browser, against the in-memory store

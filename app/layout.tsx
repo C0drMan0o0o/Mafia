@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
-import { MAX_PLAYERS, MIN_PLAYERS } from "@/lib/game/constants";
+import { INK, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -17,12 +17,15 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: `Mafia — a party game for ${MIN_PLAYERS}–${MAX_PLAYERS} players`,
-  description: "Join a room on your own phone and find the mafia before they find you.",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  // No title here: link previews then use each page's own.
+  openGraph: { type: "website", siteName: SITE_NAME },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b0908",
+  themeColor: INK,
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
