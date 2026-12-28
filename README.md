@@ -39,7 +39,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 ### Staying connected
 
 - **Seats survive reloads.** Each tab keeps its own seat, so several players can share one browser, one tab each. Reloading or reconnecting puts you back in your seat.
-- **Eases off in the background.** Phones check for changes every 1.5 s, slow to every 5 s while the tab is in the background, and catch up as soon as it's back.
+- **Eases off in the background.** Phones check for changes every 1.5 s, slow to every 5 s while the tab is in the background, and catch up as soon as it's back. When the server can't be reached, retries spread out to at most 8 s.
 - **Rooms tidy themselves away** 6 hours after their last change.
 
 ## Rules

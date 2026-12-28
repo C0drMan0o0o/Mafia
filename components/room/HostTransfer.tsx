@@ -14,6 +14,7 @@ export function HostTransfer({ view, room }: Props) {
   if (!view.me.isHost || view.narrator) return null;
 
   const others = view.players.filter((p) => p.id !== view.me.id);
+  if (others.length === 0) return null;
   const pending = others.find((p) => p.id === pendingId) ?? null;
 
   const confirm = async () => {

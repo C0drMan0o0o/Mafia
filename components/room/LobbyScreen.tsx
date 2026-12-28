@@ -61,7 +61,7 @@ export function LobbyScreen({ view, room }: Props) {
         </Notice>
       )}
 
-      {isHost && <RoleSetup view={view} room={room} />}
+      {isHost && <RoleSetup view={view} room={room} dealtCount={dealtCount} />}
       {isHost && <RuleSettings view={view} room={room} />}
       {!isHost && <RulesSummary view={view} />}
 

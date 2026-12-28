@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api } from "./api";
+import { ApiError, api, POLL_TIMEOUT_MS } from "./api";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -63,6 +63,24 @@ describe("request handling", () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
     await expect(api.getState("ABCD", "tok")).rejects.toMatchObject({ code: "NETWORK", status: 0 });
+  });
+
+  it("gives up on a poll that never answers, and reports it as NETWORK", async () => {
+    const timeout = new AbortController();
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+    fetchMock.mockImplementationOnce(
+      (_path, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    );
+
+    const poll = api.getState("ABCD", "tok");
+    timeout.abort(new DOMException("Timed out", "TimeoutError"));
+
+    await expect(poll).rejects.toMatchObject({ code: "NETWORK", status: 0 });
+    expect(timeoutSpy).toHaveBeenCalledWith(POLL_TIMEOUT_MS);
+    timeoutSpy.mockRestore();
   });
 
   it("reports a request the Vercel firewall blocked as RATE_LIMITED with a readable message", async () => {

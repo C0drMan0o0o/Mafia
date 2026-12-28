@@ -3,7 +3,13 @@ import { lobbyWith, T0 } from "@/lib/game/test-utils";
 import type { PlayerView } from "@/lib/game/types";
 import { toPlayerView } from "@/lib/game/view";
 import { ApiError, api } from "./api";
-import { createPollingTransport, HIDDEN_POLL_INTERVAL_MS, POLL_INTERVAL_MS, type RoomListener } from "./transport";
+import {
+  createPollingTransport,
+  HIDDEN_POLL_INTERVAL_MS,
+  MAX_RETRY_DELAY_MS,
+  POLL_INTERVAL_MS,
+  type RoomListener,
+} from "./transport";
 
 /** Just enough of `document` for the transport: visibility and its change event. */
 class FakeDocument extends EventTarget {
@@ -161,6 +167,58 @@ describe("errors", () => {
     const [error] = l.onError.mock.calls[0] ?? [];
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: "INTERNAL", status: 0 });
+  });
+});
+
+describe("retries", () => {
+  const offline = new ApiError("NETWORK", "Can't reach the server.", 0);
+
+  /** Milliseconds between consecutive polls, over the time given. */
+  async function gapsBetweenPolls(ms: number): Promise<number[]> {
+    const sentAt: number[] = [];
+    getState.mockImplementation(async () => {
+      sentAt.push(Date.now());
+      throw offline;
+    });
+    createPollingTransport("ABCD", "tok").subscribe(listener());
+    await vi.advanceTimersByTimeAsync(ms);
+    return sentAt.slice(1).map((at, i) => at - sentAt[i]);
+  }
+
+  it("waits longer after each failure in a row, up to a limit", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(1);
+
+    expect((await gapsBetweenPolls(40_000)).slice(0, 5)).toEqual([1500, 3000, 6000, MAX_RETRY_DELAY_MS, MAX_RETRY_DELAY_MS]);
+  });
+
+  it("spreads retries out, but never polls faster than normal", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+
+    expect((await gapsBetweenPolls(40_000)).slice(0, 5)).toEqual([1500, 1500, 3000, 4000, 4000]);
+  });
+
+  it("goes back to the normal pace after a success", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    getState.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
+    createPollingTransport("ABCD", "tok").subscribe(listener());
+    await vi.advanceTimersByTimeAsync(1500 + 3000);
+    expect(getState).toHaveBeenCalledTimes(3);
+
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+
+    expect(getState).toHaveBeenCalledTimes(4);
+  });
+
+  it("retries straight away when the tab becomes visible", async () => {
+    getState.mockRejectedValue(offline);
+    createPollingTransport("ABCD", "tok").subscribe(listener());
+    await vi.advanceTimersByTimeAsync(30_000);
+    const before = getState.mock.calls.length;
+
+    setVisibility("visible");
+    await flush();
+
+    expect(getState).toHaveBeenCalledTimes(before + 1);
   });
 });
 

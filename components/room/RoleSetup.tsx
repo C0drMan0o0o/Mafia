@@ -8,14 +8,13 @@ import type { RoomHandle } from "@/lib/client/useRoom";
 import { Panel } from "@/components/ui/Panel";
 import { Stepper } from "@/components/ui/Stepper";
 
-type Props = { view: PlayerView; room: RoomHandle };
+type Props = { view: PlayerView; room: RoomHandle; dealtCount: number };
 
-/** Host-only role distribution. Every change is validated again on the server. */
-export function RoleSetup({ view, room }: Props) {
+/** Host-only role distribution for the `dealtCount` players who get a card. Every change is validated again on the server. */
+export function RoleSetup({ view, room, dealtCount }: Props) {
   const lobby = view.lobby;
   if (!lobby) return null;
   const counts = lobby.roleCounts;
-  const playerCount = view.players.length;
 
   const setCounts = (next: RoleCounts) =>
     room.perform((token) => api.updateSettings(view.code, token, { roleCounts: next }));
@@ -43,7 +42,8 @@ export function RoleSetup({ view, room }: Props) {
             tone={ROLE_INFO[role].tone}
             value={counts[role]}
             min={ROLE_LIMITS[role].min}
-            max={Math.min(ROLE_LIMITS[role].max, Math.max(playerCount, ROLE_LIMITS[role].min))}
+            max={Math.min(ROLE_LIMITS[role].max, Math.max(dealtCount, ROLE_LIMITS[role].min))}
+            disabled={room.isPending}
             onChange={(value) => setCounts({ ...counts, [role]: value })}
           />
         ))}
