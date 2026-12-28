@@ -1,4 +1,5 @@
-import { test as base, devices, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, devices, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import type jsQR from "jsqr";
 
 export { expect };
 
@@ -102,6 +103,22 @@ export async function pick(page: Page, name: string) {
  */
 export function errorNotice(page: Page) {
   return page.getByRole("alert").and(page.locator(":not(#__next-route-announcer__)"));
+}
+
+/** Reads a QR code the way a phone camera would: from a picture of it, taken as it looks on screen. */
+export async function scanQrCode(code: Locator, scanner: Page): Promise<string | null> {
+  const picture = (await code.screenshot()).toString("base64");
+  await scanner.addScriptTag({ path: require.resolve("jsqr") });
+  return scanner.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
+    const { jsQR: read } = window as unknown as { jsQR: typeof jsQR };
+    return read(data, width, height)?.data ?? null;
+  }, picture);
 }
 
 export function phaseHeading(page: Page, title: string) {

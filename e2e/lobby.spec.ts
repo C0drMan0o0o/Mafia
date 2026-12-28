@@ -1,4 +1,4 @@
-import { createRoom, errorNotice, expect, joinRoom, seatTable, test } from "./fixtures";
+import { createRoom, errorNotice, expect, joinRoom, scanQrCode, seatTable, test } from "./fixtures";
 
 test("everyone at the table sees who has joined", async ({ newPhone }) => {
   const { players } = await seatTable(newPhone, ["Alice", "Bruno", "Cara"]);
@@ -101,4 +101,21 @@ test("a narrating host isn't counted in the most mafia there can be", async ({ n
   await page.getByRole("switch", { name: /Narrate instead of playing/ }).click();
 
   await expect(addMafia).toBeDisabled();
+});
+
+test("scanning the lobby's QR code opens the room with its code filled in", async ({ newPhone }) => {
+  const host = await newPhone();
+  const code = await createRoom(host, "Alice");
+  const guest = await newPhone();
+
+  const link = await scanQrCode(host.getByRole("img", { name: `QR code to join room ${code}` }), guest);
+  expect(link).toBe(new URL(`/room/${code}`, host.url()).href);
+
+  await guest.goto(link!);
+  await expect(guest.getByLabel("Room code")).toHaveValue(code);
+  await guest.getByLabel("Your nickname").fill("Bruno");
+  await guest.getByRole("button", { name: "Take a seat" }).click();
+
+  const table = host.getByRole("region", { name: "Seated at the table" });
+  await expect(table.getByText("Bruno", { exact: true })).toBeVisible();
 });

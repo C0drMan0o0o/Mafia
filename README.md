@@ -10,7 +10,7 @@ Next.js 16 (App Router) · TypeScript in strict mode · Tailwind CSS 4 · Upstas
 
 ### Setting up a table
 
-- **Short room codes.** Four letters without I or O, so they're easy to read out. Friends join with the code or a share link (the phone's share sheet, or the clipboard). A table holds 4 to 20 players, each with a unique nickname.
+- **Short room codes.** Four letters without I or O, so they're easy to read out. Friends join by scanning the QR code in the lobby, typing the code, or opening a share link (the phone's share sheet, or the clipboard). A table holds 4 to 20 players, each with a unique nickname.
 - **Join a game that's already running.** Someone who arrives mid-game takes a seat on a waiting list: their phone says they'll be dealt in at the next game and shows only who is at the table, never roles, picks, votes or results. The table sees who is waiting, and when the host plays again or restarts, the waiting players join the lobby.
 - **The host picks the roles.** Mafia, Doctors (0–2) and Detectives (0–2); villagers fill the remaining seats. Until the host changes anything, the counts follow a recommendation that grows with the table, and "Reset to recommended" returns to it.
 - **No surprises at start.** The lobby lists every reason the game can't start yet, and the server checks the setup again when the host starts. A balance hint (Village-favoured, Balanced, Mafia-favoured) is advice only. If players join or leave after the host set the counts, the counts stay and the host is asked to review them.

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { QRCodeSVG } from "qrcode.react";
 import { MIN_PLAYERS } from "@/lib/game/constants";
 import type { BalanceHint, PlayerView } from "@/lib/game/types";
 import { api, ApiError } from "@/lib/client/api";
@@ -132,10 +133,25 @@ function RoomCodeCard({ code }: { code: string }) {
       <p className="mt-1 font-display text-6xl tracking-[0.2em] text-brass" aria-label={code.split("").join(" ")}>
         {code}
       </p>
+      {url && (
+        <>
+          {/* Dark on light with a clear margin: some phone cameras can't read an inverted code. */}
+          <QRCodeSVG
+            value={url}
+            title={`QR code to join room ${code}`}
+            level="M"
+            marginSize={4}
+            bgColor="transparent"
+            fgColor="currentColor"
+            className="relative mx-auto mt-4 size-44 rounded-2xl bg-bone text-ink"
+          />
+          <p className="mt-3 text-sm text-parchment">Scan to join from another phone</p>
+        </>
+      )}
       <button
         type="button"
         onClick={share}
-        className="mt-3 min-h-11 text-sm text-parchment underline decoration-brass/50 underline-offset-4 hover:text-bone"
+        className="mt-1 min-h-11 text-sm text-parchment underline decoration-brass/50 underline-offset-4 hover:text-bone"
       >
         {result === "copied" ? "Link copied" : "Share invite link"}
       </button>
