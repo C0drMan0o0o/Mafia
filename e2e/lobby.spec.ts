@@ -1,4 +1,4 @@
-import { errorNotice, expect, joinRoom, seatTable, test } from "./fixtures";
+import { createRoom, errorNotice, expect, joinRoom, seatTable, test } from "./fixtures";
 
 test("everyone at the table sees who has joined", async ({ newPhone }) => {
   const { players } = await seatTable(newPhone, ["Alice", "Bruno", "Cara"]);
@@ -56,4 +56,49 @@ test("a player who leaves drops off everyone's table", async ({ newPhone }) => {
   const table = host.page.getByRole("region", { name: "Seated at the table" });
   await expect(table.getByText("Bruno", { exact: true })).toBeHidden();
   await expect(table).toContainText("2 alive");
+});
+
+test("a host on their own isn't offered anyone to pass hosting to", async ({ newPhone }) => {
+  const page = await newPhone();
+  const code = await createRoom(page, "Alice");
+  await expect(page.getByText("Pass hosting to someone else")).toHaveCount(0);
+
+  await joinRoom(await newPhone(), code, "Bruno");
+
+  await expect(page.getByText("Pass hosting to someone else")).toBeVisible();
+});
+
+test("role counts can't be changed again until the last change is saved", async ({ newPhone }) => {
+  const { players } = await seatTable(newPhone, ["Alice", "Bruno"]);
+  const { page } = players[0];
+  let save = () => {};
+  const held = new Promise<void>((resolve) => {
+    save = resolve;
+  });
+  await page.route("**/settings", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const addMafia = page.getByRole("button", { name: "Increase Mafia" });
+  const addDoctor = page.getByRole("button", { name: "Increase Doctor" });
+
+  await addMafia.click();
+  await expect(addDoctor).toBeDisabled();
+  save();
+
+  await expect(addDoctor).toBeEnabled();
+  await addDoctor.click();
+  await expect(page.getByRole("group", { name: "Doctor" }).getByRole("status")).toHaveText("1");
+  await expect(page.getByRole("group", { name: "Mafia" }).getByRole("status")).toHaveText("2");
+});
+
+test("a narrating host isn't counted in the most mafia there can be", async ({ newPhone }) => {
+  const { players } = await seatTable(newPhone, ["Alice", "Bruno"]);
+  const { page } = players[0];
+  const addMafia = page.getByRole("button", { name: "Increase Mafia" });
+  await expect(addMafia).toBeEnabled();
+
+  await page.getByRole("switch", { name: /Narrate instead of playing/ }).click();
+
+  await expect(addMafia).toBeDisabled();
 });

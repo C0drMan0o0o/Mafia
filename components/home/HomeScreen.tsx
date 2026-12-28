@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@/lib/game/constants";
 import { readLastRoom, subscribeToSession } from "@/lib/client/session";
@@ -11,6 +11,15 @@ type Tab = "join" | "create";
 export function HomeScreen() {
   const [tab, setTab] = useState<Tab>("join");
   const lastRoom = useSyncExternalStore(subscribeToSession, readLastRoom, () => null);
+
+  /** Left and right arrows move between the two tabs, wrapping round. */
+  const switchOnArrow = (event: KeyboardEvent) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tab === "join" ? "create" : "join";
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[max(env(safe-area-inset-bottom),1.5rem)]">
@@ -48,7 +57,9 @@ export function HomeScreen() {
               id={`tab-${t}`}
               aria-selected={tab === t}
               aria-controls="start-panel"
+              tabIndex={tab === t ? 0 : -1}
               onClick={() => setTab(t)}
+              onKeyDown={switchOnArrow}
               className={`min-h-11 rounded-lg text-sm font-semibold uppercase tracking-widest transition-colors ${
                 tab === t ? "bg-smoke text-bone shadow" : "text-ash hover:text-parchment"
               }`}

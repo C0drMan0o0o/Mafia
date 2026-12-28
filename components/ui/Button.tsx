@@ -10,7 +10,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "bg-blood text-bone shadow-[0_10px_30px_-10px_rgb(163_22_31/0.8)] hover:bg-ember active:bg-blood disabled:bg-soot disabled:text-ash disabled:shadow-none",
+    "bg-blood text-bone shadow-[0_10px_30px_-10px_rgb(163_22_31/0.8)] hover:bg-blood-bright active:bg-blood disabled:bg-soot disabled:text-ash disabled:shadow-none",
   brass:
     "bg-brass text-ink shadow-[0_10px_30px_-12px_rgb(201_162_74/0.7)] hover:brightness-110 disabled:bg-soot disabled:text-ash disabled:shadow-none",
   secondary:

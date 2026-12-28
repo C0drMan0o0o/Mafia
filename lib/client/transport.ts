@@ -25,17 +25,28 @@ export interface RoomListener {
 
 export const POLL_INTERVAL_MS = 1500;
 export const HIDDEN_POLL_INTERVAL_MS = 5000;
+export const MAX_RETRY_DELAY_MS = 8000;
+
+/**
+ * Doubles the wait after each failure in a row, up to a limit. The random part
+ * keeps a whole table from retrying in step when the server comes back.
+ */
+function retryDelay(intervalMs: number, failures: number): number {
+  const backoff = Math.min(intervalMs * 2 ** (failures - 1), MAX_RETRY_DELAY_MS);
+  return Math.max(intervalMs, backoff * (0.5 + Math.random() / 2));
+}
 
 export function createPollingTransport(code: string, token: string, intervalMs = POLL_INTERVAL_MS): RoomTransport {
   const listeners = new Set<RoomListener>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let inFlight = false;
   let stopped = true;
+  let failures = 0;
 
   const schedule = () => {
     if (stopped) return;
-    const delay = document.visibilityState === "hidden" ? HIDDEN_POLL_INTERVAL_MS : intervalMs;
-    timer = setTimeout(poll, delay);
+    const interval = document.visibilityState === "hidden" ? HIDDEN_POLL_INTERVAL_MS : intervalMs;
+    timer = setTimeout(poll, failures > 0 ? retryDelay(interval, failures) : interval);
   };
 
   const poll = async () => {
@@ -45,9 +56,11 @@ export function createPollingTransport(code: string, token: string, intervalMs =
     const requestedAt = Date.now();
     try {
       const view = await api.getState(code, token);
+      failures = 0;
       const timing = { requestedAt, receivedAt: Date.now() };
       listeners.forEach((l) => l.onView(view, timing));
     } catch (error: unknown) {
+      failures += 1;
       const apiError = error instanceof ApiError ? error : new ApiError("INTERNAL", "Unexpected error.", 0);
       listeners.forEach((l) => l.onError(apiError));
     } finally {

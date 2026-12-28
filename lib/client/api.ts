@@ -20,7 +20,12 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
+/** A poll with no answer by now is given up, so one stuck request can't stop the updates. */
+export const POLL_TIMEOUT_MS = 10_000;
+
+type RequestOptions = { method?: string; body?: unknown; token?: string; timeoutMs?: number };
+
+async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -31,6 +36,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
         ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: init.timeoutMs !== undefined ? AbortSignal.timeout(init.timeoutMs) : undefined,
     });
   } catch {
     throw new ApiError("NETWORK", "Can't reach the server. Check your connection.", 0);
@@ -52,7 +58,7 @@ const room = (code: string, action = "") => `/api/rooms/${encodeURIComponent(cod
 export const api = {
   createRoom: (name: string) => request<Seat>("/api/rooms", { method: "POST", body: { name } }),
   joinRoom: (code: string, name: string) => request<Seat>(room(code, "join"), { method: "POST", body: { name } }),
-  getState: (code: string, token: string) => request<PlayerView>(room(code), { token }),
+  getState: (code: string, token: string) => request<PlayerView>(room(code), { token, timeoutMs: POLL_TIMEOUT_MS }),
 
   updateSettings: (code: string, token: string, patch: SettingsPatch) =>
     request<PlayerView>(room(code, "settings"), { method: "PATCH", token, body: patch }),
