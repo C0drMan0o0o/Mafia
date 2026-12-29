@@ -137,10 +137,10 @@ function TeamList({ view, team, players, isWinner }: TeamListProps) {
           const info = role ? ROLE_INFO[role] : null;
           return (
             <li key={p.id} className="flex items-center justify-between py-3">
-              <span className={p.alive ? "text-bone" : "text-ash line-through decoration-blood/70"}>
-                {p.name}
+              <span className={p.alive ? "text-bone" : "text-ash"}>
+                <span className={p.alive ? "" : "line-through decoration-blood/70"}>{p.name}</span>
                 {p.id === view.me.id && (
-                  <span className="ml-2 text-xs uppercase tracking-wider text-brass no-underline">you</span>
+                  <span className="ml-2 text-xs uppercase tracking-wider text-brass">you</span>
                 )}
                 {!p.alive && <span className="sr-only"> (dead)</span>}
                 {view.leftIds.includes(p.id) && <span className="ml-2 text-xs uppercase tracking-wider text-ash">left</span>}
