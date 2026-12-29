@@ -205,9 +205,15 @@ function RulesSummary({ view }: { view: PlayerView }) {
   );
 }
 
-/** Leaves the room. If the server refuses (say the game just started), the seat is kept. */
-export function LeaveButton({ code, token }: { code: string; token: string | null }) {
+type LeaveProps = { code: string; token: string | null; warning?: string };
+
+/**
+ * Leaves the room, asking first when there is a `warning` to give. If the
+ * server refuses (say the game just started), the seat is kept.
+ */
+export function LeaveButton({ code, token, warning }: LeaveProps) {
   const router = useRouter();
+  const [isConfirming, setIsConfirming] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -232,9 +238,23 @@ export function LeaveButton({ code, token }: { code: string; token: string | nul
   return (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      <Button variant="ghost" block isLoading={isLeaving} onClick={leave}>
-        Leave room
-      </Button>
+      {isConfirming ? (
+        <section aria-label="Leave the room" className="space-y-3 rounded-2xl border border-bone/10 bg-coal/60 p-4">
+          <p className="text-sm text-bone">Leave the room? {warning}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" disabled={isLeaving} onClick={() => setIsConfirming(false)}>
+              Cancel
+            </Button>
+            <Button isLoading={isLeaving} onClick={leave}>
+              Leave
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <Button variant="ghost" block isLoading={isLeaving} onClick={warning ? () => setIsConfirming(true) : leave}>
+          Leave room
+        </Button>
+      )}
     </>
   );
 }

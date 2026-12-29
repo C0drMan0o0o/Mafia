@@ -12,9 +12,14 @@ export function findPlayer(state: GameState, playerId: PlayerId): Player | undef
   return state.players.find((p) => p.id === playerId);
 }
 
-/** Everyone with a seat in the room: the game's players, the narrator, and anyone waiting for the next game. */
+/** Everyone with a seat at this game's table, the narrator first: not those who left once it was over. */
+export function seatedPlayers(state: GameState): { id: PlayerId; name: string }[] {
+  return [...(state.narrator ? [state.narrator] : []), ...state.players].filter((p) => !state.leftIds.includes(p.id));
+}
+
+/** Everyone with a seat in the room: the table, and anyone waiting for the next game. */
 export function roomMembers(state: GameState): { id: PlayerId; name: string }[] {
-  return [...state.players, ...(state.narrator ? [state.narrator] : []), ...state.waiting];
+  return [...seatedPlayers(state), ...state.waiting];
 }
 
 export function livingPlayers(state: GameState): Player[] {

@@ -13,7 +13,7 @@ export function HostTransfer({ view, room }: Props) {
   const [pendingId, setPendingId] = useState<string | null>(null);
   if (!view.me.isHost || view.narrator) return null;
 
-  const others = view.players.filter((p) => p.id !== view.me.id);
+  const others = view.players.filter((p) => p.id !== view.me.id && !view.leftIds.includes(p.id));
   if (others.length === 0) return null;
   const pending = others.find((p) => p.id === pendingId) ?? null;
 

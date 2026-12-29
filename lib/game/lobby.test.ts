@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, MAX_NAME_LENGTH } from "./constants";
 import { createGame, normalizeName } from "./lobby";
 import { applyAction } from "./reducer";
 import { toPlayerView } from "./view";
-import { act, ctx, errorCode, lobbyWith, T0, unwrap } from "./test-utils";
+import { act, ctx, errorCode, lobbyWith, nightWith, T0, unwrap } from "./test-utils";
 import type { GameState, SettingsPatch } from "./types";
 
 /** Lobby rules don't care how the game started, only that it has. */
@@ -119,6 +119,85 @@ describe("leave", () => {
   it("is allowed mid-game for a player still waiting for the next game", () => {
     const waiting = act(started(lobbyWith(5)), { type: "join", playerId: "p9", name: "Late" });
     expect(act(waiting, { type: "leave", playerId: "p9" }).waiting).toEqual([]);
+  });
+});
+
+describe("leave once the game is over", () => {
+  /** A finished game: p1 host and villager, p2 mafia and voted out, p3 and p4 villagers. */
+  function finished(): GameState {
+    const game = nightWith(["villager", "mafia", "villager", "villager"]);
+    const players = game.players.map((p) => (p.id === "p2" ? { ...p, alive: false } : p));
+    return { ...game, players, phase: "over", winner: "village" };
+  }
+  const leave = (state: GameState, playerId: string) => act(state, { type: "leave", playerId });
+  const join = (state: GameState, playerId: string, name: string) => act(state, { type: "join", playerId, name });
+  const playAgain = (state: GameState, playerId: string) => act(state, { type: "playAgain", playerId });
+
+  it("keeps the result as it was for everyone else, and marks who left", () => {
+    const before = finished();
+    const after = leave(before, "p3");
+
+    expect(after).toEqual({ ...before, leftIds: ["p3"] });
+    expect(toPlayerView(after, "p1", T0)).toEqual({ ...toPlayerView(before, "p1", T0), leftIds: ["p3"] });
+  });
+
+  it("passes hosting to the next player still in the room", () => {
+    const state = leave(leave(finished(), "p2"), "p1");
+
+    expect(state.hostId).toBe("p3");
+    expect(toPlayerView(state, "p3", T0).me.isHost).toBe(true);
+  });
+
+  it("leaves them out of the next game", () => {
+    const lobby = playAgain(leave(finished(), "p3"), "p1");
+
+    expect(lobby.players.map((p) => p.id)).toEqual(["p1", "p2", "p4"]);
+    expect(lobby.leftIds).toEqual([]);
+  });
+
+  it("can't be done twice, and hosting can't be passed to someone who left", () => {
+    const state = leave(finished(), "p3");
+
+    expect(errorCode(applyAction(state, { type: "leave", playerId: "p3" }, ctx()))).toBe("NOT_IN_ROOM");
+    expect(errorCode(applyAction(state, { type: "transferHost", playerId: "p1", newHostId: "p3" }, ctx()))).toBe(
+      "INVALID_TARGET",
+    );
+  });
+
+  it("frees their nickname, so they can come back for the next game", () => {
+    const back = join(leave(finished(), "p3"), "p9", "Player 3");
+
+    expect(playAgain(back, "p1").players.map((p) => p.name)).toEqual(["Player 1", "Player 2", "Player 4", "Player 3"]);
+  });
+
+  it("shows a waiting player only who is still at the table", () => {
+    const state = leave(join(finished(), "p9", "Late"), "p3");
+
+    expect(toPlayerView(state, "p9", T0).players.map((p) => p.id)).toEqual(["p1", "p2", "p4"]);
+  });
+
+  it("opens the lobby for the waiting players once the whole table has left", () => {
+    const waiting = join(join(finished(), "p8", "Late"), "p9", "Later");
+    const state = ["p1", "p2", "p3", "p4"].reduce(leave, waiting);
+
+    expect(state.phase).toBe("lobby");
+    expect(state.players.map((p) => p.id)).toEqual(["p8", "p9"]);
+    expect(state.hostId).toBe("p8");
+    expect(state.waiting).toEqual([]);
+  });
+
+  it("lets a narrator leave: a player becomes host, and saves stay secret", () => {
+    const narrated: GameState = {
+      ...finished(),
+      hostId: "n",
+      narrator: { id: "n", name: "Nora" },
+      events: [{ kind: "nightResult", round: 1, killedId: null, savedId: "p3", revealedRole: null }],
+    };
+    const state = leave(narrated, "n");
+
+    expect(state.hostId).toBe("p1");
+    expect(toPlayerView(state, "p1", T0).events).toMatchObject([{ savedId: null }]);
+    expect(playAgain(state, "p1").players.map((p) => p.id)).toEqual(["p1", "p2", "p3", "p4"]);
   });
 });
 

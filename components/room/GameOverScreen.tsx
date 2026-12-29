@@ -7,6 +7,7 @@ import type { RoomHandle } from "@/lib/client/useRoom";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { Announcement } from "./Announcement";
+import { LeaveButton } from "./LobbyScreen";
 
 type Props = { view: PlayerView; room: RoomHandle };
 
@@ -56,8 +57,15 @@ export function GameOverScreen({ view, room }: Props) {
 
       <TeamList view={view} team={winner} players={winners} isWinner />
       <TeamList view={view} team={winner === "mafia" ? "village" : "mafia"} players={losers} isWinner={false} />
+      <LeaveButton code={view.code} token={room.seat?.token ?? null} warning={leaveWarning(view)} />
     </div>
   );
+}
+
+function leaveWarning(view: PlayerView): string {
+  const isAnyoneElseHere = view.players.some((p) => p.id !== view.me.id && !view.leftIds.includes(p.id));
+  const hostNote = view.me.isHost && isAnyoneElseHere ? " Hosting passes to another player." : "";
+  return `You won't be able to come back to these results.${hostNote}`;
 }
 
 /** The host deals a new game for the same table; everyone else waits for them. */
@@ -135,6 +143,7 @@ function TeamList({ view, team, players, isWinner }: TeamListProps) {
                   <span className="ml-2 text-xs uppercase tracking-wider text-brass no-underline">you</span>
                 )}
                 {!p.alive && <span className="sr-only"> (dead)</span>}
+                {view.leftIds.includes(p.id) && <span className="ml-2 text-xs uppercase tracking-wider text-ash">left</span>}
               </span>
               {info && <span className={`font-display text-lg italic ${info.tone}`}>{info.label}</span>}
             </li>
