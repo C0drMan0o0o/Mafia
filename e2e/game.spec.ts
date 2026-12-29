@@ -130,3 +130,39 @@ test("a vote isn't cast until the player confirms it, and Cancel drops it", asyn
   await expect(tally).toHaveText("Vote · 1 of 4 cast");
   await expect(targetButton(host.page, "Cara")).toContainText("Bruno");
 });
+
+test("the host can leave once the game is over, and the rest can still play again", async ({ newPhone }) => {
+  const { players } = await seatTable(newPhone, ["Alice", "Bruno", "Cara", "Dev"]);
+  const [alice, bruno, cara, dev] = players;
+  await alice.page.getByRole("button", { name: "Deal the cards" }).click();
+  await expect(phaseHeading(alice.page, "Roles dealt")).toBeVisible();
+  await expect(alice.page.getByRole("button", { name: "Leave room" })).toHaveCount(0);
+
+  // Taking two of the four out always ends the game: either the mafia is gone, or it's one against one.
+  await alice.page.getByText("Remove a player who has left").click();
+  for (const { name } of [cara, dev]) {
+    if (await phaseHeading(alice.page, "Game over").isVisible()) break;
+    await alice.page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await alice.page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(alice.page.getByText(`${name} is out of the game.`)).toBeVisible();
+  }
+  await expect(phaseHeading(bruno.page, "Game over")).toBeVisible();
+
+  // Leaving asks first, and Cancel keeps her in the room.
+  await alice.page.getByRole("button", { name: "Leave room" }).click();
+  await expect(alice.page.getByText("You won't be able to come back to these results.")).toBeVisible();
+  await expect(alice.page.getByText("Hosting passes to another player.")).toBeVisible();
+  await alice.page.getByRole("button", { name: "Cancel" }).click();
+  await expect(phaseHeading(alice.page, "Game over")).toBeVisible();
+
+  await alice.page.getByRole("button", { name: "Leave room" }).click();
+  await alice.page.getByRole("button", { name: "Leave", exact: true }).click();
+  await expect(alice.page).toHaveURL("/");
+
+  // Bruno still sees Alice in the results, and is the host now.
+  await expect(bruno.page.getByRole("listitem").filter({ hasText: "Alice" })).toContainText("left");
+  await bruno.page.getByRole("button", { name: "Play again with this table" }).click();
+  const table = bruno.page.getByRole("region", { name: "Seated at the table" });
+  await expect(table).toContainText("3 alive");
+  await expect(table.getByText("Alice", { exact: true })).toHaveCount(0);
+});

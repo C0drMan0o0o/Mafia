@@ -130,6 +130,8 @@ export interface GameState {
   waiting: WaitingPlayer[];
   /** Set from the deal until the table is back in the lobby, when the narrator takes their seat again. */
   narrator: Narrator | null;
+  /** Who left after this game ended. They stay in the results, but hold no seat and aren't in the next game. */
+  leftIds: PlayerId[];
   settings: Settings;
   phase: Phase;
   /** Epoch ms. Whichever request arrives after this moves the game on; null when the phase has no deadline. */
@@ -283,6 +285,8 @@ export interface PlayerView {
   waiting: WaitingPlayer[];
   /** Who is narrating this game; null in the lobby and when the host plays. */
   narrator: Narrator | null;
+  /** Players who left after the game ended; still in `players`, for the results. */
+  leftIds: PlayerId[];
   /** Roles this viewer is allowed to know, keyed by player id. */
   knownRoles: Partial<Record<PlayerId, Role>>;
   settings: Settings;

@@ -41,13 +41,15 @@ export class RedisRoomRepository implements RoomRepository {
     if (version === null || data === null) return null;
     const payload = JSON.parse(data) as RoomPayload;
     // Rooms saved before players could join mid-game, before hosts could
-    // narrate, or before the night log, lack those fields.
+    // narrate, before the night log, or before players could leave a finished
+    // game, lack those fields.
     const saved = payload.state;
     const state = {
       ...saved,
       waiting: saved.waiting ?? [],
       narrator: saved.narrator ?? null,
       nightLog: saved.nightLog ?? [],
+      leftIds: saved.leftIds ?? [],
       settings: { ...saved.settings, hostIsNarrator: saved.settings.hostIsNarrator ?? false },
     };
     return { version: Number(version), ...payload, state };

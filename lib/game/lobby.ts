@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, DURATION_LIMITS, MAX_NAME_LENGTH, MAX_PLAYERS } from "./constants";
-import { fail, findPlayer, livingPlayers, ok, roomMembers } from "./helpers";
+import { fail, findPlayer, livingPlayers, ok, roomMembers, seatedPlayers } from "./helpers";
 import { enterNight, enterReveal } from "./phases";
 import { assignRoles } from "./roles";
 import { effectiveRoleCounts, playersToDeal, roleCountRangeErrors, validateSetup } from "./setup";
@@ -14,6 +14,7 @@ export function createGame(code: string, hostId: PlayerId, hostName: string): Ga
     players: [{ id: hostId, name, role: null, alive: true }],
     waiting: [],
     narrator: null,
+    leftIds: [],
     settings: DEFAULT_SETTINGS,
     phase: "lobby",
     phaseEndsAt: null,
@@ -47,18 +48,32 @@ export function joinGame(state: GameState, playerId: PlayerId, rawName: string):
 }
 
 /**
- * Leaving is only possible in the lobby, or at any time for a player still
- * waiting for the next game. The next player in line becomes host.
+ * Leaving is possible in the lobby, once a game is over, or at any time for a
+ * player still waiting for the next game. The next player in line becomes host.
  */
 export function leaveGame(state: GameState, playerId: PlayerId): GameResult {
   if (state.waiting.some((w) => w.id === playerId)) {
     return ok({ ...state, waiting: state.waiting.filter((w) => w.id !== playerId) });
   }
-  if (state.phase !== "lobby") return fail("WRONG_PHASE", "You can only leave from the lobby.");
+  if (state.phase === "over") return leaveFinishedGame(state, playerId);
+  if (state.phase !== "lobby") return fail("WRONG_PHASE", "You can only leave from the lobby, or once the game is over.");
   if (!findPlayer(state, playerId)) return fail("NOT_IN_ROOM", "You are not in this room.");
   const players = state.players.filter((p) => p.id !== playerId);
   const hostId = playerId === state.hostId ? (players[0]?.id ?? state.hostId) : state.hostId;
   return ok({ ...state, players, hostId });
+}
+
+/**
+ * The player stays in the results everyone else is looking at, but gives up
+ * their seat. When the whole table has gone, nobody is left to play again, so
+ * the lobby opens for whoever was waiting.
+ */
+function leaveFinishedGame(state: GameState, playerId: PlayerId): GameResult {
+  if (!seatedPlayers(state).some((p) => p.id === playerId)) return fail("NOT_IN_ROOM", "You are not in this room.");
+  const left: GameState = { ...state, leftIds: [...state.leftIds, playerId] };
+  const nextHost = seatedPlayers(left)[0];
+  if (!nextHost) return ok({ ...backToLobby(left), hostId: left.waiting[0]?.id ?? state.hostId });
+  return ok({ ...left, hostId: playerId === state.hostId ? nextHost.id : state.hostId });
 }
 
 /** The host hands their controls to another player. Allowed in any phase; roles are untouched. */
@@ -68,7 +83,7 @@ export function transferHost(state: GameState, playerId: PlayerId, newHostId: Pl
     return fail("NOT_ALLOWED", "The narrator stays host until the table is back in the lobby.");
   }
   if (newHostId === playerId) return fail("NOT_ALLOWED", "You are already the host.");
-  if (!findPlayer(state, newHostId)) return fail("INVALID_TARGET", "That player isn't in this room.");
+  if (!seatedPlayers(state).some((p) => p.id === newHostId)) return fail("INVALID_TARGET", "That player isn't in this room.");
   return ok({ ...state, hostId: newHostId });
 }
 
@@ -178,18 +193,18 @@ export function markReady(state: GameState, playerId: PlayerId, now: number): Ga
 export function playAgain(state: GameState, playerId: PlayerId): GameResult {
   if (playerId !== state.hostId) return fail("NOT_HOST", "Only the host can start a new game.");
   if (state.phase === "lobby") return fail("WRONG_PHASE", "There is no game to restart yet.");
-  return ok({
+  return ok(backToLobby(state));
+}
+
+function backToLobby(state: GameState): GameState {
+  return {
     ...resetGameFields(state),
     phase: "lobby",
     phaseEndsAt: null,
-    players: [
-      ...(state.narrator ? [state.narrator] : []),
-      ...state.players,
-      ...state.waiting,
-    ].map(({ id, name }) => ({ id, name, role: null, alive: true })),
+    players: roomMembers(state).map(({ id, name }) => ({ id, name, role: null, alive: true })),
     waiting: [],
     narrator: null,
-  });
+  };
 }
 
 /** Clears everything from a previous game; players and settings stay. */
@@ -205,6 +220,7 @@ function resetGameFields(state: GameState): GameState {
     nightLog: [],
     events: [],
     winner: null,
+    leftIds: [],
   };
 }
 

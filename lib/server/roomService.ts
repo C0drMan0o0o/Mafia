@@ -105,7 +105,7 @@ export async function leaveRoom(deps: ServiceDeps, code: string, token: string):
     );
     return { next: { ...current, state, tokenHashes }, playerId };
   });
-  if (room.state.players.length === 0) await deps.repo.delete(code);
+  if (roomMembers(room.state).length === 0) await deps.repo.delete(code);
 }
 
 /**

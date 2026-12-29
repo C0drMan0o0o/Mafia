@@ -143,6 +143,22 @@ describe("authentication", () => {
     await leaveRoom(deps, seat.code, seat.token);
     expect(await repo.load(seat.code)).toBeNull();
   });
+
+  it("lets the table leave a finished game one by one, then deletes the room", async () => {
+    const repo = new MemoryRoomRepository();
+    const deps = testDeps(repo);
+    const { host, guests } = await fullLobby(deps, 4);
+    const lobby = (await repo.load(host.code))!;
+    const over = { ...lobby.state, phase: "over" as const, winner: "village" as const };
+    await repo.save({ ...lobby, version: lobby.version + 1, state: over }, lobby.version);
+
+    await leaveRoom(deps, host.code, host.token);
+    await expectAppError(getView(deps, host.code, host.token), "UNAUTHORIZED");
+    expect((await getView(deps, host.code, guests[0].token)).me.isHost).toBe(true);
+
+    for (const guest of guests) await leaveRoom(deps, host.code, guest.token);
+    expect(await repo.load(host.code)).toBeNull();
+  });
 });
 
 describe("polling", () => {
