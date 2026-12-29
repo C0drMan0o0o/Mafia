@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { PlayerView, Role } from "@/lib/game/types";
 import { publicRoles, ROLE_INFO } from "@/lib/client/roles";
 
@@ -56,18 +57,31 @@ export function PlayerRoster({ view, title = "The table" }: Props) {
 type ChipProps = { name: string; isMe: boolean; isHost?: boolean; isNarrator?: boolean; isDead?: boolean; role?: Role };
 
 function PlayerChip({ name, isMe, isHost, isNarrator, isDead, role }: ChipProps) {
-  const roleInfo = role ? ROLE_INFO[role] : null;
+  const notes = [
+    ...(isMe ? [{ label: "You", tone: "text-brass" }] : []),
+    ...(isNarrator ? [{ label: "Narrator", tone: "text-ash" }] : []),
+    ...(role ? [ROLE_INFO[role]] : []),
+  ];
   return (
     <li
-      className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
-        isDead ? "border-transparent bg-ink/60 text-ash line-through decoration-blood/80" : "border-bone/15 bg-smoke text-bone"
+      className={`flex items-baseline gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
+        isDead ? "border-transparent bg-ink/60 text-ash" : "border-bone/15 bg-smoke text-bone"
       } ${isMe ? "ring-1 ring-brass/60" : ""}`}
     >
       {isHost && <span aria-label="host" title="Host" className="text-brass">♛</span>}
-      <span>{name}</span>
-      {isMe && <span className="text-[0.65rem] uppercase tracking-wider text-brass no-underline">you</span>}
-      {isNarrator && <span className="text-[0.65rem] uppercase tracking-wider text-ash">narrator</span>}
-      {roleInfo && <span className={`text-[0.65rem] font-semibold uppercase tracking-wider no-underline ${roleInfo.tone}`}>{roleInfo.label}</span>}
+      <span className={isDead ? "line-through decoration-blood/80" : ""}>{name}</span>
+      {notes.length > 0 && (
+        <span className="text-xs text-ash">
+          (
+          {notes.map(({ label, tone }, i) => (
+            <Fragment key={label}>
+              {i > 0 && " - "}
+              <span className={tone}>{label}</span>
+            </Fragment>
+          ))}
+          )
+        </span>
+      )}
       {isDead && <span className="sr-only">(dead)</span>}
     </li>
   );

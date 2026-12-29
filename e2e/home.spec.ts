@@ -58,7 +58,7 @@ test("a reload puts the player back in their seat", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "Lobby" })).toBeVisible();
   const table = page.getByRole("region", { name: "Seated at the table" });
-  await expect(table.getByRole("listitem").filter({ hasText: "Alice" })).toContainText("you");
+  await expect(table.getByRole("listitem").filter({ hasText: "Alice" })).toContainText("(You)");
 
   await page.goto("/");
   await expect(page.getByRole("link", { name: new RegExp(`Return to room ${code}`) })).toBeVisible();
